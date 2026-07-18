@@ -26,6 +26,10 @@ namespace WarzoneHelper.Game
         public Dictionary<string, object> Inspect; // inspect-player panel details (activisionId, ...)
         public System.Collections.Generic.Dictionary<string, object> Perf; // top overlay telemetry
         public string[] FeedLines;    // killfeed + event-log lines (in-match)
+        public string LobbySearchTop;
+        public string LobbySearchBottom;
+        public string LobbyGameMode;
+        public string LobbyMapName;
     }
 
     /// <summary>
@@ -59,6 +63,10 @@ namespace WarzoneHelper.Game
         private readonly FieldTracker _spectateId = new FieldTracker(OcrFields.SpectateId);
         private readonly FieldTracker _partyCode = new FieldTracker(OcrFields.PartyCode);
         private readonly FieldTracker _gameVersion = new FieldTracker(OcrFields.GameVersion);
+        private readonly FieldTracker _lobbySearchTop = new FieldTracker(OcrFields.QueueStatus);
+        private readonly FieldTracker _lobbySearchBottom = new FieldTracker(OcrFields.QueueStatus);
+        private readonly FieldTracker _lobbyGameMode = new FieldTracker(OcrFields.GameMode);
+        private readonly FieldTracker _lobbyMapName = new FieldTracker(OcrFields.MapName);
 
         public ScreenState Analyze(Bitmap frame, bool inMatch, IList<Rectangle> excluded = null)
         {
@@ -106,7 +114,7 @@ namespace WarzoneHelper.Game
                     // Chat overlay (upper-right) -> grouped into messages by ChatParser.
                     s.ChatLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Chat, null, singleLine: false));
                     // In a match the player list is the bottom-left squad panel.
-                    s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.InGameSquad, null, singleLine: false));
+                    // s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.InGameSquad, null, singleLine: false));
                     // Killfeed + event log (left-middle) — names of enemies and disconnects.
                     s.FeedLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Feed, null, singleLine: false));
                     // Spectating panel (bottom-center) when dead.
@@ -119,8 +127,8 @@ namespace WarzoneHelper.Game
                 else
                 {
                     // Lobby: top-right panel. Many members => the full match/lobby list, not your party.
-                    s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Party, null, singleLine: false));
-                    s.PartyIsMatchList = (s.PartyLines?.Length ?? 0) > 8;
+                    // s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Party, null, singleLine: false));
+                    // s.PartyIsMatchList = (s.PartyLines?.Length ?? 0) > 8;
                     // Party/invite code (party-code menu). Confidence-gated; persists once set.
                     // Party/invite code: the center-region OCR is unreliable (reads noise / codes that
                     // don't match), so we DON'T emit from it — the ClipboardPartyCodeMonitor is the
@@ -132,6 +140,26 @@ namespace WarzoneHelper.Game
                     #region OCR dump — only the validated code
                     OcrDump.Dump("partycode", OcrFields.PartyCode.Parse(partyCodeRaw));
                     #endregion
+
+                    // Top queue search status:
+                    var searchTopRaw = ReadRegion(frame, _regions.LobbySearchTop, null, singleLine: true);
+                    _lobbySearchTop.Observe(searchTopRaw);
+                    s.LobbySearchTop = _lobbySearchTop.Value;
+
+                    // Bottom-left queue status box:
+                    var searchBottomRaw = ReadRegion(frame, _regions.LobbySearchBottom, null, singleLine: true);
+                    _lobbySearchBottom.Observe(searchBottomRaw);
+                    s.LobbySearchBottom = _lobbySearchBottom.Value;
+
+                    // Game Mode:
+                    var gameModeRaw = ReadRegion(frame, _regions.LobbyGameMode, null, singleLine: true);
+                    _lobbyGameMode.Observe(gameModeRaw);
+                    s.LobbyGameMode = _lobbyGameMode.Value;
+
+                    // Map Name:
+                    var mapNameRaw = ReadRegion(frame, _regions.LobbyMapName, null, singleLine: true);
+                    _lobbyMapName.Observe(mapNameRaw);
+                    s.LobbyMapName = _lobbyMapName.Value;
                 }
                 s.PartyCode = _partyCode.Value;   // cached value (never cleared per match)
             }

@@ -21,6 +21,9 @@ namespace GameHelper.Core.Screen
             {
                 TessdataDownloader.EnsureEng(tessDataDir, log);
                 _engine = new TesseractEngine(tessDataDir, "eng", EngineMode.LstmOnly);
+                // Suppress leptonica/Tesseract debug output (histogram stats, scale warnings, etc.)
+                // that the native C library prints to stderr unconditionally.
+                _engine.SetVariable("debug_file", "nul");
                 Available = true;
                 log?.Invoke("[ocr] Tesseract ready.");
             }

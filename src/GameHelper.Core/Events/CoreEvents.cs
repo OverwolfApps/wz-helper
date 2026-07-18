@@ -98,7 +98,8 @@ namespace GameHelper.Core.Events
             F("company", "string", "exe CompanyName"));
         public static readonly EventDef GameProcessStopped = new EventDef(
             EventNames.GameProcessStopped, EventSource.Process, "The game process exited.",
-            F("pids", "int[]", "process ids that were running"));
+            F("pids", "int[]", "process ids that were running"),
+            F("exitCodes", "int[]", "exit codes of the stopped processes, or null"));
 
         public static readonly EventDef StatusResponse = new EventDef(
             EventNames.StatusResponse, EventSource.StatusApi, "Default status poller output: the raw API body (emitted only when it changes).",

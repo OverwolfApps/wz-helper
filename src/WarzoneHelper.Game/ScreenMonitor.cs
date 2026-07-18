@@ -146,6 +146,7 @@ namespace WarzoneHelper.Game
 
             // Party list (lobby): parse OCR lines into structured members, then emit only when the
             // set is STABLE across consecutive frames (OCR jitters frame-to-frame) and has changed.
+            /*
             if (s.PartyLines != null && s.PartyLines.Length > 0)
             {
                 var members = PartyParser.Parse(s.PartyLines);
@@ -167,6 +168,7 @@ namespace WarzoneHelper.Game
                         .With("members", payload).With("count", payload.Length).With("selfIndex", selfIndex));
                 }
             }
+            */
 
             // Party code (cached; persists until it changes, not per match).
             if (!string.IsNullOrEmpty(s.PartyCode) && s.PartyCode != _lastPartyCode)

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using GameHelper.Core;
@@ -78,10 +79,36 @@ namespace WarzoneHelper.Game
             }
 
             // Unified player roster — consumes list/chat/killfeed events, emits PLAYER_* deltas.
-            yield return new PlayerRoster(cfg, ctx.Bus);
+            // yield return new PlayerRoster(cfg, ctx.Bus);
 
             // Clipboard watcher — catches copied party codes the OCR can't read.
             yield return new ClipboardPartyCodeMonitor(ctx.Bus);
+
+            // Game auto-launcher & crash-restarter monitor
+            yield return new GameLauncherMonitor(cfg, ctx.Bus, ctx.Proc);
+
+            // F11 controller marco (Start / DPad-Up / A / Up / wait 2s / A).
+            // Falls back to launching 3asyMacr0 if ViGEmBus is not installed.
+            yield return new ControllerMarcoMonitor(ctx.Bus, cfg.MarcoHotkeyVk, cfg.MarcoFallbackExe);
+
+            // Register rule to handle the "Run In Safe Mode?" dialog
+            if (ctx.WindowWatcher != null)
+            {
+                ctx.WindowWatcher.AddRule(new WindowRule(
+                    match: (hwnd, title, className) =>
+                    {
+                        return className == "#32770" &&
+                               (title.Equals("Run In Safe Mode?", StringComparison.OrdinalIgnoreCase) ||
+                                title.IndexOf("Run In Safe Mode", StringComparison.OrdinalIgnoreCase) >= 0);
+                    },
+                    action: (hwnd) =>
+                    {
+                        ctx.Bus.Log("[warzone] Detected Call of Duty 'Run In Safe Mode?' dialog. Clicking 'No'.");
+                        // IDNO is 7 for standard "No" button in Win32 dialogs.
+                        WindowWatcher.ClickButton(hwnd, 7, msg => ctx.Bus.Log(msg));
+                    }
+                ));
+            }
         }
     }
 }

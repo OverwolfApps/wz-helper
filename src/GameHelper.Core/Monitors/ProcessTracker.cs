@@ -18,6 +18,7 @@ namespace GameHelper.Core.Monitors
         private readonly HelperConfig _cfg;
         private readonly EventBus _bus;
         private readonly HashSet<string> _names;
+        private readonly Dictionary<int, Process> _trackedProcesses = new Dictionary<int, Process>();
         private Timer _timer;
         private volatile HashSet<int> _pids = new HashSet<int>();
         private bool _wasRunning;
@@ -53,10 +54,18 @@ namespace GameHelper.Core.Monitors
                 {
                     foreach (var p in Process.GetProcessesByName(name))
                     {
-                        found.Add(p.Id);
+                        int pid = p.Id;
+                        found.Add(pid);
+                        if (!_trackedProcesses.ContainsKey(pid))
+                        {
+                            _trackedProcesses[pid] = p;
+                        }
+                        else
+                        {
+                            p.Dispose();
+                        }
                         // Capture the exe path + pid of the first match (for version/size/cmdline on start).
-                        if (exePath == null) { try { exePath = p.MainModule?.FileName; firstPid = p.Id; } catch { /* access denied */ } }
-                        p.Dispose();
+                        if (exePath == null) { try { exePath = _trackedProcesses[pid].MainModule?.FileName; firstPid = pid; } catch { /* access denied */ } }
                     }
                 }
                 _pids = found;
@@ -66,6 +75,7 @@ namespace GameHelper.Core.Monitors
                 {
                     _wasRunning = running;
                     if (running)
+                    {
                         CoreEvents.GameProcessStarted.Emit(_bus, e =>
                         {
                             e.With("pids", found.ToArray());
@@ -73,8 +83,30 @@ namespace GameHelper.Core.Monitors
                             var cmd = GetCommandLine(firstPid);
                             if (!string.IsNullOrEmpty(cmd)) e.With("commandLine", cmd);
                         });
+                    }
                     else
-                        CoreEvents.GameProcessStopped.Emit(_bus, e => e.With("pids", found.ToArray()));
+                    {
+                        var stoppedPids = new List<int>();
+                        var exitCodes = new List<int>();
+                        var currentTracked = new List<int>(_trackedProcesses.Keys);
+                        foreach (int pid in currentTracked)
+                        {
+                            var p = _trackedProcesses[pid];
+                            _trackedProcesses.Remove(pid);
+                            int exitCode = -1;
+                            try
+                            {
+                                if (p.HasExited) exitCode = p.ExitCode;
+                            }
+                            catch { }
+                            stoppedPids.Add(pid);
+                            exitCodes.Add(exitCode);
+                            p.Dispose();
+                        }
+                        CoreEvents.GameProcessStopped.Emit(_bus, e => e
+                            .With("pids", stoppedPids.ToArray())
+                            .With("exitCodes", exitCodes.ToArray()));
+                    }
                     try { RunningChanged?.Invoke(running); } catch { }
                 }
             }
@@ -119,7 +151,16 @@ namespace GameHelper.Core.Monitors
             return null;
         }
 
-        public void Stop() { _timer?.Dispose(); _timer = null; }
+        public void Stop() 
+        { 
+            _timer?.Dispose(); 
+            _timer = null; 
+            foreach (var p in _trackedProcesses.Values)
+            {
+                try { p.Dispose(); } catch { }
+            }
+            _trackedProcesses.Clear();
+        }
         public void Dispose() => Stop();
     }
 }

@@ -186,5 +186,38 @@ namespace WarzoneHelper.Game
             Pattern = new Regex(@"(?<v>\d{1,4})", RegexOptions.Compiled),
             Validate = v => int.TryParse(v, out var n) && n >= 1 && n <= 1000
         };
+
+        public static readonly OcrField QueueStatus = new OcrField
+        {
+            Name = "queueStatus",
+            SingleLine = true,
+            MinLength = 8,
+            MaxLength = 60,
+            Establish = 2, Overturn = 4, Window = 12,
+            Pattern = new Regex(@"(?<v>(SEARCHING|CONNECTING|LOADING|MATCHING|CANCEL|PING)[^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Compiled),
+            Clean = s => s.Trim()
+        };
+
+        public static readonly OcrField GameMode = new OcrField
+        {
+            Name = "gameMode",
+            SingleLine = true,
+            MinLength = 4,
+            MaxLength = 40,
+            Establish = 3, Overturn = 6, Window = 16,
+            Pattern = new Regex(@"(?<v>[\p{L}\p{N} :_\-\[\]]{4,40})", RegexOptions.Compiled),
+            Clean = s => s.Trim(':').Trim()
+        };
+
+        public static readonly OcrField MapName = new OcrField
+        {
+            Name = "mapName",
+            SingleLine = true,
+            MinLength = 3,
+            MaxLength = 30,
+            Establish = 3, Overturn = 6, Window = 16,
+            Pattern = new Regex(@"(?<v>[\p{L}\p{N} '_\-]{3,30})", RegexOptions.Compiled),
+            Clean = s => s.Trim()
+        };
     }
 }

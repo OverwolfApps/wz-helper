@@ -111,6 +111,7 @@ namespace GameHelper.Core.Config
         // --- Feature toggles ---
         public bool EnableNetwork { get; set; } = true;
         public bool EnableLogWatch { get; set; } = true;
+        public bool EnableWindowWatcher { get; set; } = true;
 
         // --- WebSocket server (agent -> Overwolf app UI) ---
         public bool EnableWebSocket { get; set; } = true;

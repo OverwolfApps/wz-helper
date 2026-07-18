@@ -23,6 +23,7 @@ namespace GameHelper.Core
         /// <summary>Shared frame source (GDI self-capture or Overwolf pushed frames), or null when
         /// screen CV is disabled. Owned by the core; game monitors read from it.</summary>
         public IFrameSource FrameSource;
+        public WindowWatcher WindowWatcher;
     }
 
     /// <summary>

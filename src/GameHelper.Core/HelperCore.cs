@@ -24,6 +24,7 @@ namespace GameHelper.Core
 
         private GeoIpResolver _geo;
         private ProcessTracker _proc;
+        private WindowWatcher _winWatcher;
         private PushedFrameSource _pushedSource;
         private readonly MatchState _match = new MatchState();
         private bool _running;
@@ -74,6 +75,12 @@ namespace GameHelper.Core
             _proc = new ProcessTracker(_cfg, _bus);
             _monitors.Add(_proc);
 
+            if (_cfg.EnableWindowWatcher)
+            {
+                _winWatcher = new WindowWatcher(_bus);
+                _monitors.Add(_winWatcher);
+            }
+
             if (_cfg.EnableLogWatch) _monitors.Add(new LogCacheMonitor(_cfg, _bus));
 
             if (_cfg.EnableNetwork)
@@ -103,7 +110,8 @@ namespace GameHelper.Core
             var ctx = new GameContext
             {
                 Config = _cfg, Bus = _bus, Proc = _proc, Match = _match,
-                Geo = _geo, Ocr = ocr, FrameSource = frameSource
+                Geo = _geo, Ocr = ocr, FrameSource = frameSource,
+                WindowWatcher = _winWatcher
             };
             foreach (var m in _profile.CreateGameMonitors(ctx) ?? Array.Empty<IMonitor>())
                 if (m != null) _monitors.Add(m);

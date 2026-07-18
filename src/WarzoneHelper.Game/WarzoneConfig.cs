@@ -68,6 +68,17 @@ namespace WarzoneHelper.Game
         public bool VerifyUsernamesOnline { get; set; } = false;
         /// <summary>Screen regions (normalized 0..1) for the analyzer. See <see cref="ScreenRegions"/>.</summary>
         public ScreenRegions Regions { get; set; } = new ScreenRegions();
+
+        // --- Game Launcher Settings ---
+        public string GameInstallPath { get; set; } = @"G:\Games\Battle.net\Call of Duty";
+        public bool AutoLaunchGame { get; set; } = true;
+        public bool AutoRestartOnCrash { get; set; } = true;
+
+        // --- Controller Marco Settings ---
+        /// <summary>Virtual-key code for the marco hotkey. Default 0x7A = F11.</summary>
+        public int MarcoHotkeyVk { get; set; } = 0x7A;
+        /// <summary>Fallback executable to launch if ViGEmBus is unavailable. Leave empty to disable.</summary>
+        public string MarcoFallbackExe { get; set; } = @"P:\Visual Studio\source\repos\3asyMacr0\3asyMacr0.App\bin\Debug\net8.0-windows\3asyMacr0.App.exe";
     }
 
     /// <summary>
@@ -119,5 +130,13 @@ namespace WarzoneHelper.Game
         public Region PartyCode { get; set; } = new Region("center", 0.0, -0.10, 0.14, 0.06);
         // Inspect-player detail panel (right side): name#id, platform, level, rank, input.
         public Region Inspect { get; set; } = new Region("topright", 0.02, 0.10, 0.32, 0.76);
+        // Lobby top-center search/queue status.
+        public Region LobbySearchTop { get; set; } = new Region("top", 0.0, 0.0, 0.35, 0.035);
+        // Lobby bottom-left search/queue status box.
+        public Region LobbySearchBottom { get; set; } = new Region("bottomleft", 0.04, 0.10, 0.16, 0.08);
+        // Lobby game mode label (bottom-left).
+        public Region LobbyGameMode { get; set; } = new Region("bottomleft", 0.04, 0.30, 0.16, 0.04);
+        // Lobby map name label (bottom-left).
+        public Region LobbyMapName { get; set; } = new Region("bottomleft", 0.04, 0.24, 0.16, 0.06);
     }
 }
