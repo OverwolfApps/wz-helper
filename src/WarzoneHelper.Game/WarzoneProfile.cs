@@ -87,10 +87,6 @@ namespace WarzoneHelper.Game
             // Game auto-launcher & crash-restarter monitor
             yield return new GameLauncherMonitor(cfg, ctx.Bus, ctx.Proc);
 
-            // F11 controller marco (Start / DPad-Up / A / Up / wait 2s / A).
-            // Falls back to launching 3asyMacr0 if ViGEmBus is not installed.
-            yield return new ControllerMarcoMonitor(ctx.Bus, cfg.MarcoHotkeyVk, cfg.MarcoFallbackExe);
-
             // Register rule to handle the "Run In Safe Mode?" dialog
             if (ctx.WindowWatcher != null)
             {

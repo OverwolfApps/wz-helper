@@ -73,12 +73,6 @@ namespace WarzoneHelper.Game
         public string GameInstallPath { get; set; } = @"G:\Games\Battle.net\Call of Duty";
         public bool AutoLaunchGame { get; set; } = true;
         public bool AutoRestartOnCrash { get; set; } = true;
-
-        // --- Controller Marco Settings ---
-        /// <summary>Virtual-key code for the marco hotkey. Default 0x7A = F11.</summary>
-        public int MarcoHotkeyVk { get; set; } = 0x7A;
-        /// <summary>Fallback executable to launch if ViGEmBus is unavailable. Leave empty to disable.</summary>
-        public string MarcoFallbackExe { get; set; } = @"P:\Visual Studio\source\repos\3asyMacr0\3asyMacr0.App\bin\Debug\net8.0-windows\3asyMacr0.App.exe";
     }
 
     /// <summary>
