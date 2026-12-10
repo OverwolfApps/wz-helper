@@ -67,6 +67,21 @@ This builds everything and copies `GameHelper.Plugin.dll` + its dependencies (Ne
 MaxMind.Db, TraceEvent, Tesseract + native libs) into `app/plugins`, unblocking them so Overwolf
 will load them.
 
+Unit tests: `dotnet test src/GameHelper.Tests`.
+
+### Why everything still targets .NET Framework 4.8
+
+Moving the console host, `GameHelper.Core` and `WarzoneHelper.Game` to modern .NET (with Core
+multi-targeted for the plugin, which Overwolf can only load on .NET Framework) was evaluated and
+deferred. The blocker is OCR: the `netstandard2.0` build of the Tesseract package has no
+`PixConverter`, the `System.Drawing.Bitmap` → Tesseract `Pix` conversion every OCR read goes
+through. On modern .NET that conversion would have to be re-implemented (or replaced by a PNG
+round trip), which risks small differences in what Tesseract sees, and so in what the helper
+detects. Until that can be checked against a set of reference frames, the targets stay on 4.8.
+The 4.8-compatible clean-ups were done instead: `HttpClient` instead of `WebClient`, no
+`Thread.Abort`, `SendInput` instead of `keybd_event`/`mouse_event`, and the shared Win32
+declarations in `GameHelper.Core.Native.NativeMethods`.
+
 ## Running it
 
 ### 1. Start the agent (elevated, background)

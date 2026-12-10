@@ -3,10 +3,10 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Drawing;
-using System.Text;
 using System.Runtime.InteropServices;
 using GameHelper.Core.Events;
 using GameHelper.Core.Monitors;
+using static GameHelper.Core.Native.NativeMethods;
 
 namespace WarzoneHelper.Game
 {
@@ -134,52 +134,6 @@ namespace WarzoneHelper.Game
             }
         }
 
-        [DllImport("user32.dll")]
-        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-
-        [DllImport("user32.dll")]
-        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-
-        [DllImport("user32.dll")]
-        private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        private static extern bool SetCursorPos(int X, int Y);
-
-        [DllImport("user32.dll")]
-        private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, int dwExtraInfo);
-
-        private const uint MOUSEEVENTF_LEFTDOWN = 0x02;
-        private const uint MOUSEEVENTF_LEFTUP = 0x04;
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct RECT
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetForegroundWindow();
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct POINT { public int X; public int Y; }
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr WindowFromPoint(POINT p);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags); // 2 = GA_ROOT
-
         /// <summary>Grabs the area once and returns the screen position of the first pixel in Battle.net's
         /// active-Play blue (0,116,224 ± tolerance), sampled on a 5 px grid. Null if none.</summary>
         private static Point? FindPlayBlue(int left, int top, int width, int height)
@@ -209,12 +163,6 @@ namespace WarzoneHelper.Game
             return null;
         }
 
-        [DllImport("user32.dll")]
-        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-
-        [DllImport("user32.dll")]
-        private static extern bool IsHungAppWindow(IntPtr hWnd);
-
         private IntPtr FindBattleNetWindow()
         {
             IntPtr foundHwnd = IntPtr.Zero;
@@ -241,16 +189,7 @@ namespace WarzoneHelper.Game
                 if (pids.Contains(pid))
                 {
                     matchingPidWindows++;
-                    var classSb = new StringBuilder(256);
-                    GetClassName(hwnd, classSb, classSb.Capacity);
-                    var className = classSb.ToString();
-
-                    var titleSb = new StringBuilder(512);
-                    GetWindowText(hwnd, titleSb, titleSb.Capacity);
-                    var title = titleSb.ToString();
-
-
-
+                    var className = WindowClassName(hwnd);
                     if (className == "Chrome_WidgetWin_0" || className == "Chrome_WidgetWin_1")
                     {
                         if (GetWindowRect(hwnd, out var rect))
@@ -350,9 +289,9 @@ namespace WarzoneHelper.Game
         {
             SetCursorPos(x, y);
             Thread.Sleep(50);
-            mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+            SendMouseButton(MOUSEEVENTF_LEFTDOWN);
             Thread.Sleep(50);
-            mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+            SendMouseButton(MOUSEEVENTF_LEFTUP);
         }
 
         private void LaunchGame()
@@ -399,7 +338,7 @@ namespace WarzoneHelper.Game
                                     // Offset by +135 horizontally to click the middle of the button, not its left edge.
                                     int clickX = found.Value.X + 135;
                                     int clickY = found.Value.Y;
-                                    if (WindowFromPoint(new POINT { X = clickX, Y = clickY }) is var under && GetAncestor(under, 2) != hwnd && under != hwnd)
+                                    if (WindowFromPoint(new POINT { X = clickX, Y = clickY }) is var under && GetAncestor(under, GA_ROOT) != hwnd && under != hwnd)
                                     {
                                         _bus.Log("[launcher] Play button is covered by another window; not clicking.");
                                     }

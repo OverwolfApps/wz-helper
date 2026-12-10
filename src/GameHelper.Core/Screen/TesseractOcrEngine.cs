@@ -72,11 +72,12 @@ namespace GameHelper.Core.Screen
             var target = System.IO.Path.Combine(dir, "eng.traineddata");
             if (System.IO.File.Exists(target) && new System.IO.FileInfo(target).Length > 0) return;
 
-            System.Net.ServicePointManager.SecurityProtocol =
-                System.Net.SecurityProtocolType.Tls12 | System.Net.SecurityProtocolType.Tls11;
             log?.Invoke("[ocr] downloading eng.traineddata ...");
-            using (var wc = new System.Net.WebClient())
-                wc.DownloadFile(EngUrl, target);
+            // Via a temp file, so a failed download never leaves a truncated traineddata behind.
+            var tmp = target + ".tmp";
+            GameHelper.Core.Net.Http.DownloadFile(EngUrl, tmp);
+            if (System.IO.File.Exists(target)) System.IO.File.Delete(target);
+            System.IO.File.Move(tmp, target);
         }
     }
 }

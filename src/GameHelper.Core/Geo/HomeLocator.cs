@@ -1,5 +1,5 @@
 using System;
-using System.Net;
+using GameHelper.Core.Net;
 
 namespace GameHelper.Core.Geo
 {
@@ -27,11 +27,7 @@ namespace GameHelper.Core.Geo
 
             try
             {
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
-                string ip;
-                using (var wc = new WebClient())
-                    ip = wc.DownloadString(publicIpUrl).Trim();
+                string ip = Http.GetString(publicIpUrl).Trim();
 
                 var info = geo.Resolve(ip);
                 if (info?.Latitude != null && info.Longitude != null)

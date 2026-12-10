@@ -43,9 +43,6 @@ namespace WarzoneHelper.Game
         private Timer _hotkeyTimer;
         private bool _hotkeyWasDown;
 
-        [DllImport("user32.dll")]
-        private static extern short GetAsyncKeyState(int vk);
-
         /// <summary>Whether cues currently play; flipped by the toggle hotkey.</summary>
         public bool Enabled => _enabled;
 
@@ -110,7 +107,7 @@ namespace WarzoneHelper.Game
         {
             int key = _cfg.SoundToggleKey;
             if (key <= 0) { _hotkeyWasDown = false; return; }
-            var down = (GetAsyncKeyState(key) & 0x8000) != 0;
+            var down = (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0;
             if (down && !_hotkeyWasDown && GameIsForeground())
             {
                 _enabled = !_enabled;
@@ -258,16 +255,7 @@ namespace WarzoneHelper.Game
         /// <summary>Holds/releases a key system-wide, with its scan code so games and push-to-talk hooks see it.</summary>
         private static class Keyboard
         {
-            [DllImport("user32.dll")]
-            private static extern uint MapVirtualKey(uint code, uint mapType);
-
-            [DllImport("user32.dll")]
-            private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-
-            [DllImport("user32.dll")]
-            private static extern short GetAsyncKeyState(int vk);
-
-            private const uint KEYEVENTF_KEYUP = 0x0002;
+            private const uint KEYEVENTF_KEYUP = NativeMethods.KEYEVENTF_KEYUP;
             private static char? _held;
 
             static Keyboard()
@@ -287,7 +275,7 @@ namespace WarzoneHelper.Game
                 for (var i = 0; i < 20; i++)
                 {
                     Thread.Sleep(50);
-                    var stillDown = (GetAsyncKeyState(vk) & 0x8000) != 0;
+                    var stillDown = (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0;
                     if (!stillDown && i >= 1) break;
                     Send(key, KEYEVENTF_KEYUP);
                 }
@@ -297,8 +285,8 @@ namespace WarzoneHelper.Game
             private static void Send(char key, uint flags)
             {
                 var vk = (byte)char.ToUpperInvariant(key); // A-Z and 0-9 map 1:1 to virtual-key codes
-                var scan = (byte)MapVirtualKey(vk, 0);
-                keybd_event(vk, scan, flags, UIntPtr.Zero);
+                var scan = (byte)NativeMethods.MapVirtualKey(vk, 0);
+                NativeMethods.SendKey(vk, scan, flags);
             }
         }
 

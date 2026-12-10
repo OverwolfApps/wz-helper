@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Net;
+using GameHelper.Core.Net;
 
 namespace GameHelper.Core.Geo
 {
@@ -49,25 +49,19 @@ namespace GameHelper.Core.Geo
                 if (File.Exists(target) && new FileInfo(target).Length > 0)
                     return target;
 
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
-
                 foreach (var url in new[] { spec.PrimaryUrl, spec.AltUrl })
                 {
                     try
                     {
                         log?.Invoke($"[geoip] downloading {spec.FileName} from {url}");
-                        using (var client = new WebClient())
+                        var tmp = target + ".tmp";
+                        Http.DownloadFile(url, tmp);
+                        if (new FileInfo(tmp).Length > 0)
                         {
-                            var tmp = target + ".tmp";
-                            client.DownloadFile(url, tmp);
-                            if (new FileInfo(tmp).Length > 0)
-                            {
-                                if (File.Exists(target)) File.Delete(target);
-                                File.Move(tmp, target);
-                                log?.Invoke($"[geoip] saved {target}");
-                                return target;
-                            }
+                            if (File.Exists(target)) File.Delete(target);
+                            File.Move(tmp, target);
+                            log?.Invoke($"[geoip] saved {target}");
+                            return target;
                         }
                     }
                     catch (Exception ex)
