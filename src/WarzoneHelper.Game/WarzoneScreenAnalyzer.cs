@@ -67,9 +67,18 @@ namespace WarzoneHelper.Game
         private readonly FieldTracker _spectateId = new FieldTracker(OcrFields.SpectateId);
         private readonly FieldTracker _partyCode = new FieldTracker(OcrFields.PartyCode);
         private readonly FieldTracker _gameVersion = new FieldTracker(OcrFields.GameVersion);
-        private readonly FieldTracker _lobbySearchTop = new FieldTracker(OcrFields.QueueStatus);
-        private readonly FieldTracker _lobbySearchBottom = new FieldTracker(OcrFields.QueueStatus);
-        private readonly FieldTracker _deployBannerText = new FieldTracker(new OcrField { Name = "deployBannerText", MinLength = 4, MaxLength = 50, Clean = str => str.Trim() });
+        // Transient texts: they clear again ~3 s (6 reads) after leaving the screen, so "searching" and
+        // "deploying" don't stay stuck.
+        private readonly FieldTracker _lobbySearchTop = new FieldTracker(Transient(OcrFields.QueueStatus));
+        private readonly FieldTracker _lobbySearchBottom = new FieldTracker(Transient(OcrFields.QueueStatus));
+        private readonly FieldTracker _deployBannerText = new FieldTracker(new OcrField { Name = "deployBannerText", MinLength = 4, MaxLength = 50, Clean = str => str.Trim(), ExpireAfterMisses = 6 });
+
+        private static OcrField Transient(OcrField f)
+        {
+            var copy = f.Clone();
+            copy.ExpireAfterMisses = 6;
+            return copy;
+        }
 
         public ScreenState Analyze(Bitmap frame, bool inMatch, IList<Rectangle> excluded = null)
         {
@@ -130,9 +139,13 @@ namespace WarzoneHelper.Game
                     var deployRaw = ReadRegion(frame, _regions.DeployBanner, null, singleLine: true);
                     _deployBannerText.Observe(deployRaw);
                     s.DeployBannerText = _deployBannerText.Value;
+                    // Lobby-only texts aren't read in a match; drop them so they don't carry over.
+                    _lobbySearchTop.Reset();
+                    _lobbySearchBottom.Reset();
                 }
                 else
                 {
+                    _deployBannerText.Reset();
                     // Lobby: top-right panel. Many members => the full match/lobby list, not your party.
                     s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Party, null, singleLine: false));
                     s.PartyIsMatchList = (s.PartyLines?.Length ?? 0) > 8;

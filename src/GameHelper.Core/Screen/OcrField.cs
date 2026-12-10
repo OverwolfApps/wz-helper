@@ -40,6 +40,12 @@ namespace GameHelper.Core.Screen
         public int Overturn = 5;
         /// <summary>Rolling window size (recent valid reads) the vote is tallied over.</summary>
         public int Window = 14;
+        /// <summary>Clear the established value after this many reads in a row without a valid
+        /// value (the text left the screen). 0 = keep the last value forever (IDs, names).</summary>
+        public int ExpireAfterMisses = 0;
+
+        /// <summary>Shallow copy, for using one spec with different confidence settings.</summary>
+        public OcrField Clone() => (OcrField)MemberwiseClone();
 
         /// <summary>Validate + extract, or null if the OCR text doesn't satisfy the spec.</summary>
         public string Parse(string raw)

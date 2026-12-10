@@ -78,7 +78,18 @@ namespace GameHelper.Core.Monitors
             return false;
         }
 
+        private int _polling;
+
         private void Poll()
+        {
+            // Announce pings synchronously (up to PingTimeoutMs each), so a poll can outlast the period.
+            // _tracked is a plain Dictionary: skip a tick rather than run two polls at once.
+            if (Interlocked.Exchange(ref _polling, 1) != 0) return;
+            try { PollCore(); }
+            finally { Interlocked.Exchange(ref _polling, 0); }
+        }
+
+        private void PollCore()
         {
             try
             {

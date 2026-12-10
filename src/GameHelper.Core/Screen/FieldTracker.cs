@@ -26,7 +26,16 @@ namespace GameHelper.Core.Screen
         public bool Observe(string rawOcr)
         {
             var v = _field.Parse(rawOcr);
-            if (v == null) return false;                 // invalid reads don't vote
+            if (v == null)                               // invalid reads don't vote
+            {
+                if (_field.ExpireAfterMisses > 0 && ++_misses >= _field.ExpireAfterMisses && _established)
+                {
+                    Reset();
+                    return true;                         // value is gone
+                }
+                return false;
+            }
+            _misses = 0;
 
             _window.Enqueue(v);
             while (_window.Count > _field.Window) _window.Dequeue();
@@ -42,6 +51,8 @@ namespace GameHelper.Core.Screen
             return false;
         }
 
-        public void Reset() { _window.Clear(); _value = null; _established = false; }
+        private int _misses;
+
+        public void Reset() { _window.Clear(); _value = null; _established = false; _misses = 0; }
     }
 }
