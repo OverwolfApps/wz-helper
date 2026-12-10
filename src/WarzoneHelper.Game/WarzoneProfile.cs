@@ -82,7 +82,7 @@ namespace WarzoneHelper.Game
             // yield return new PlayerRoster(cfg, ctx.Bus);
 
             // Clipboard watcher — catches copied party codes the OCR can't read.
-            yield return new ClipboardPartyCodeMonitor(ctx.Bus);
+            yield return new ClipboardPartyCodeMonitor(ctx.Bus, ctx.Proc);
 
             // Game auto-launcher & crash-restarter monitor
             yield return new GameLauncherMonitor(cfg, ctx.Bus, ctx.Proc);
