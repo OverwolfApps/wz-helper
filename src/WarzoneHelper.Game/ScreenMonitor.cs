@@ -69,6 +69,9 @@ namespace WarzoneHelper.Game
         private DateTime _lastInMatchUtc = DateTime.MinValue;
         private bool _wasInMatch;
         private bool _resultFiredThisMatch;
+        private DateTime _resultFiredUtc = DateTime.MinValue;
+        /// <summary>A reported result re-arms after this long even if no lobby gap was seen.</summary>
+        private static readonly TimeSpan ResultRearmAfter = TimeSpan.FromMinutes(3);
         private bool _resultRejectLogged;
         private bool _lobbyUiVisible;
         private int _deadStreak;
@@ -169,6 +172,14 @@ namespace WarzoneHelper.Game
                 if (!_wasInMatch) { _resultFiredThisMatch = false; _deployedThisMatch = false; } // a new match started: re-arm
                 _lastInMatchUtc = now;
             }
+            // The network match state can stay "in match" across back-to-back matches (same server,
+            // no lobby gap), so the re-arm above never happens. No match is shorter than this, and a
+            // banner stays up for seconds, so re-arming after it can't report one banner twice.
+            if (_resultFiredThisMatch && now - _resultFiredUtc > ResultRearmAfter)
+            {
+                _resultFiredThisMatch = false;
+                _deployedThisMatch = false;
+            }
             _wasInMatch = inMatch;
 
             // 3. consecutive-frame confirmation
@@ -187,13 +198,16 @@ namespace WarzoneHelper.Game
 
             if (reject != null)
             {
-                if (!_resultRejectLogged && !_resultFiredThisMatch)
+                // Not logged right after our own result: that is the same banner still on screen.
+                bool sameBanner = _resultFiredThisMatch && now - _resultFiredUtc < TimeSpan.FromSeconds(30);
+                if (!_resultRejectLogged && !sameBanner)
                     _bus.Log($"[screen] Ignored '{s.EndBanner}' banner: {reject}.");
                 _resultRejectLogged = true;
                 return;
             }
 
             _resultFiredThisMatch = true;
+            _resultFiredUtc = now;
             if (s.EndBanner == "victory") WarzoneEvents.MatchWon.Emit(_bus);
             else WarzoneEvents.MatchLost.Emit(_bus);
         }
