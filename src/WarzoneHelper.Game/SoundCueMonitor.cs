@@ -73,6 +73,7 @@ namespace WarzoneHelper.Game
             if (!(changed is WarzoneConfig fresh)) return;
             _cfg.SoundCues = fresh.SoundCues;
             _cfg.SoundMuteBus = fresh.SoundMuteBus;
+            _cfg.SoundMuteParam = fresh.SoundMuteParam;
             _cfg.SoundHoldKey = fresh.SoundHoldKey;
             _cfg.SoundKeyLeadMs = fresh.SoundKeyLeadMs;
             _cfg.SoundKeyHoldMs = fresh.SoundKeyHoldMs;
@@ -172,12 +173,17 @@ namespace WarzoneHelper.Game
         {
             if (!File.Exists(sound)) { _bus.Log($"[sound] {cue}: file not found: {sound}"); return; }
 
-            var bus = _cfg.SoundMuteBus;
+            // The mic is cut while the sound plays by switching one strip parameter: "Mute" (set to 1)
+            // mutes it everywhere; a bus routing such as "B1" (set to 0) only stops it reaching that bus.
+            var param = $"{_cfg.SoundMuteBus}.{(string.IsNullOrWhiteSpace(_cfg.SoundMuteParam) ? "Mute" : _cfg.SoundMuteParam.Trim())}";
+            bool isMute = param.EndsWith(".Mute", StringComparison.OrdinalIgnoreCase);
+            int cut = isMute ? 1 : 0, restore = 1 - cut;
             using (var vm = Voicemeeter.Connect(_cfg.VoicemeeterRemoteDll))
             {
-                // Remember whether it was already muted, so a mic you muted yourself stays muted.
-                var wasMuted = vm.Get($"{bus}.Mute") >= 0.5f;
-                if (!wasMuted) { vm.Run($"{bus}.Mute=1;"); Voicemeeter.PendingUnmute = bus; }
+                // Remember the state first, so a mic you cut yourself stays cut afterwards.
+                var before = vm.Get(param);
+                bool alreadyCut = isMute ? before >= 0.5f : before < 0.5f;
+                if (!alreadyCut) { vm.Run($"{param}={cut};"); Voicemeeter.PendingRestore = $"{param}={restore};"; }
                 try
                 {
                     // The key (push-to-talk) is pressed SoundKeyLeadMs before the sound starts and
@@ -196,7 +202,7 @@ namespace WarzoneHelper.Game
                 }
                 finally
                 {
-                    if (!wasMuted) { vm.Run($"{bus}.Mute=0;"); Voicemeeter.PendingUnmute = null; }
+                    if (!alreadyCut) { vm.Run($"{param}={restore};"); Voicemeeter.PendingRestore = null; }
                 }
             }
         }
@@ -224,9 +230,9 @@ namespace WarzoneHelper.Game
 
             private static bool _loaded;
 
-            /// <summary>Strip/bus this helper muted and hasn't unmuted yet; unmuted on exit if the
+            /// <summary>Script that undoes the mic cut of a cue still playing; run on exit if the
             /// helper closes mid-cue.</summary>
-            public static volatile string PendingUnmute;
+            public static volatile string PendingRestore;
 
             public float Get(string name)
             {
@@ -242,9 +248,9 @@ namespace WarzoneHelper.Game
                 {
                     AppDomain.CurrentDomain.ProcessExit += (s, e) =>
                     {
-                        var b = PendingUnmute;
-                        if (b == null) return;
-                        try { using (var vm = Connect(dllPath)) vm.Run($"{b}.Mute=0;"); } catch { }
+                        var script = PendingRestore;
+                        if (script == null) return;
+                        try { using (var vm = Connect(dllPath)) vm.Run(script); } catch { }
                     };
                     // Load from the install folder first so the DllImports above bind to it.
                     if (LoadLibrary(Environment.ExpandEnvironmentVariables(dllPath)) == IntPtr.Zero)

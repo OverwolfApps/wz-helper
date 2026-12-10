@@ -92,6 +92,9 @@ namespace WarzoneHelper.Game
             };
         /// <summary>Voicemeeter strip/bus muted while a sound plays (Strip[0] = first input, Bus[0] = A1 output).</summary>
         public string SoundMuteBus { get; set; } = "Strip[0]";
+        /// <summary>What is switched on <see cref="SoundMuteBus"/> while a sound plays: "Mute" mutes it
+        /// (set to 1), a bus name such as "B1" stops it routing to that bus (set to 0). Restored after.</summary>
+        public string SoundMuteParam { get; set; } = "B1";
         /// <summary>Key held while the recorder starts (push-to-talk).</summary>
         public char SoundHoldKey { get; set; } = 'Y';
         /// <summary>Time the key is held before the sound starts, in ms.</summary>
