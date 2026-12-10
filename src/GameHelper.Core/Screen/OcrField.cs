@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
+using FuzzySharp;
 
 namespace GameHelper.Core.Screen
 {
@@ -27,6 +28,10 @@ namespace GameHelper.Core.Screen
         public Func<string, bool> Validate;
         /// <summary>Optional cleanup applied to the raw text before matching.</summary>
         public Func<string, string> Clean;
+
+        /// <summary>Maximum fuzzy similarity (0-100) allowed compared to the last matched value. Values >= this are ignored.</summary>
+        public int? MaxSimilarity;
+        private string _lastMatchedValue;
 
         // --- Confidence (frequency voting; see FieldTracker) ---
         /// <summary>Times this value must be read (within the window, not necessarily consecutively)
@@ -62,6 +67,7 @@ namespace GameHelper.Core.Screen
 
             if (value.Length < MinLength || value.Length > MaxLength) return null;
             if (Validate != null && !Validate(value)) return null;
+
             return value;
         }
     }

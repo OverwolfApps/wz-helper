@@ -34,10 +34,12 @@ namespace GameHelper.Core.Events
         public const string MatchStateChanged = "MATCH_STATE_CHANGED"; // our derived "in a match?" flag flipped
         public const string SceneChanged = "SCENE_CHANGED";     // lobby_wz / in_game / ...
         public const string ModeChanged = "MODE_CHANGED";
+        public const string QueueStateChanged = "QUEUE_STATE_CHANGED"; // OCR detected queue status
         public const string GameLaunched = "GAME_LAUNCHED";     // GEP: game process launched (full gameInfo)
         public const string GameTerminated = "GAME_TERMINATED"; // GEP: game process terminated
         public const string GepInfo = "GEP_INFO";               // GEP: any raw info update (game_info/match_info/gep_internal)
         public const string Deployed = "DEPLOYED";
+        public const string GameStateChanged = "GAME_STATE_CHANGED";
         public const string HealthChanged = "HEALTH_CHANGED";
         public const string PlayerDead = "PLAYER_DEAD";
         public const string LobbyIdChanged = "LOBBY_ID_CHANGED";

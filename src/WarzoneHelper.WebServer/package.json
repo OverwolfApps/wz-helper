@@ -1,0 +1,43 @@
+{
+    "name": "warzonehelper-webserver",
+    "version": "0.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "start": "tsx server.ts",
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "lint": "biome check .",
+        "lint:fix": "biome check --write .",
+        "typecheck": "tsc --noEmit"
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^1.9.4",
+        "@types/better-sqlite3": "^7.6.13",
+        "@types/cors": "^2.8.19",
+        "@types/express": "^5.0.0",
+        "@types/node": "^22.0.0",
+        "@types/react": "^19.2.17",
+        "@types/react-dom": "^19.2.3",
+        "@types/uuid": "^10.0.0",
+        "@types/ws": "^8.5.13",
+        "@vitejs/plugin-react": "^6.0.3",
+        "jsdom": "^25.0.1",
+        "tsx": "^4.19.2",
+        "typescript": "^5.7.2",
+        "vite": "^8.1.1",
+        "vitest": "^2.1.8"
+    },
+    "dependencies": {
+        "better-sqlite3": "^12.11.1",
+        "cors": "^2.8.6",
+        "express": "^5.2.1",
+        "react": "^19.2.7",
+        "react-dom": "^19.2.7",
+        "wouter": "^3.10.0",
+        "ws": "^8.21.1"
+    }
+}

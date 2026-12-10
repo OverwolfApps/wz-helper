@@ -15,6 +15,7 @@ namespace WarzoneHelper.Game
         // public double? HealthFraction;   // health disabled (unreliable, unused)
         public bool? DeathBannerVisible;
         public bool? DeployBannerVisible;
+        public string DeployBannerText;
         public string LobbyId;
         public string[] ChatLines;    // OCR'd in-game chat lines (in-match only)
         public string[] PartyLines;   // OCR'd player-list lines (party or match/lobby list)
@@ -30,6 +31,9 @@ namespace WarzoneHelper.Game
         public string LobbySearchBottom;
         public string LobbyGameMode;
         public string LobbyMapName;
+        public string SpectatingText;
+        public bool? IsDark;
+        public string EndBanner;      // "victory" / "defeat" when the end-of-match banner shows
     }
 
     /// <summary>
@@ -65,8 +69,7 @@ namespace WarzoneHelper.Game
         private readonly FieldTracker _gameVersion = new FieldTracker(OcrFields.GameVersion);
         private readonly FieldTracker _lobbySearchTop = new FieldTracker(OcrFields.QueueStatus);
         private readonly FieldTracker _lobbySearchBottom = new FieldTracker(OcrFields.QueueStatus);
-        private readonly FieldTracker _lobbyGameMode = new FieldTracker(OcrFields.GameMode);
-        private readonly FieldTracker _lobbyMapName = new FieldTracker(OcrFields.MapName);
+        private readonly FieldTracker _deployBannerText = new FieldTracker(new OcrField { Name = "deployBannerText", MinLength = 4, MaxLength = 50, Clean = str => str.Trim() });
 
         public ScreenState Analyze(Bitmap frame, bool inMatch, IList<Rectangle> excluded = null)
         {
@@ -114,21 +117,25 @@ namespace WarzoneHelper.Game
                     // Chat overlay (upper-right) -> grouped into messages by ChatParser.
                     s.ChatLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Chat, null, singleLine: false));
                     // In a match the player list is the bottom-left squad panel.
-                    // s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.InGameSquad, null, singleLine: false));
+                    s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.InGameSquad, null, singleLine: false));
                     // Killfeed + event log (left-middle) — names of enemies and disconnects.
                     s.FeedLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Feed, null, singleLine: false));
                     // Spectating panel (bottom-center) when dead.
                     var spec = ReadRegion(frame, _regions.Spectating, null, singleLine: false);
+                    s.SpectatingText = spec;
                     var sm = spec != null ? SpectateRegex.Match(spec) : Match.Empty;
                     if (sm.Success) { _spectateName.Observe(sm.Groups[1].Value); _spectateId.Observe(spec); }
                     s.SpectatingName = _spectateName.Value;
                     s.SpectatingId = _spectateId.Value;
+                    var deployRaw = ReadRegion(frame, _regions.DeployBanner, null, singleLine: true);
+                    _deployBannerText.Observe(deployRaw);
+                    s.DeployBannerText = _deployBannerText.Value;
                 }
                 else
                 {
                     // Lobby: top-right panel. Many members => the full match/lobby list, not your party.
-                    // s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Party, null, singleLine: false));
-                    // s.PartyIsMatchList = (s.PartyLines?.Length ?? 0) > 8;
+                    s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Party, null, singleLine: false));
+                    s.PartyIsMatchList = (s.PartyLines?.Length ?? 0) > 8;
                     // Party/invite code (party-code menu). Confidence-gated; persists once set.
                     // Party/invite code: the center-region OCR is unreliable (reads noise / codes that
                     // don't match), so we DON'T emit from it — the ClipboardPartyCodeMonitor is the
@@ -141,47 +148,179 @@ namespace WarzoneHelper.Game
                     OcrDump.Dump("partycode", OcrFields.PartyCode.Parse(partyCodeRaw));
                     #endregion
 
-                    // Top queue search status:
-                    var searchTopRaw = ReadRegion(frame, _regions.LobbySearchTop, null, singleLine: true);
+                    var searchTopRaw = ReadRegion(frame, _regions.LobbySearchTop, OcrFields.QueueStatus.Whitelist, singleLine: true);
                     _lobbySearchTop.Observe(searchTopRaw);
                     s.LobbySearchTop = _lobbySearchTop.Value;
 
-                    // Bottom-left queue status box:
-                    var searchBottomRaw = ReadRegion(frame, _regions.LobbySearchBottom, null, singleLine: true);
+                    var searchBottomRaw = ReadRegion(frame, _regions.LobbySearchBottom, OcrFields.QueueStatus.Whitelist, singleLine: true);
                     _lobbySearchBottom.Observe(searchBottomRaw);
                     s.LobbySearchBottom = _lobbySearchBottom.Value;
 
                     // Game Mode:
                     var gameModeRaw = ReadRegion(frame, _regions.LobbyGameMode, null, singleLine: true);
-                    _lobbyGameMode.Observe(gameModeRaw);
-                    s.LobbyGameMode = _lobbyGameMode.Value;
+                    s.LobbyGameMode = OcrFields.GameMode.Parse(gameModeRaw);
 
                     // Map Name:
                     var mapNameRaw = ReadRegion(frame, _regions.LobbyMapName, null, singleLine: true);
-                    _lobbyMapName.Observe(mapNameRaw);
-                    s.LobbyMapName = _lobbyMapName.Value;
+                    s.LobbyMapName = OcrFields.MapName.Parse(mapNameRaw);
                 }
                 s.PartyCode = _partyCode.Value;   // cached value (never cleared per match)
+
+                // End-of-match banner. Read in and out of match: the match state may already have
+                // flipped to "lobby" when the banner appears.
+                s.EndBanner = ParseEndBanner(ReadEndBanner(frame));
             }
+            s.IsDark = IsMostlyBlack(frame);
             return s;
         }
 
+        private const string EndBannerWhitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+
+        // "10TH PLACE", "2ND PLACE", ... (spaces already removed). Digits may be misread as I/L/O.
+        private static readonly Regex PlacementRegex = new Regex(
+            @"^(?<n>[0-9ILO]{1,2})(?:ST|ND|RD|TH)?(?<place>[A-Z]{4,6})$", RegexOptions.Compiled);
+
+        /// <summary>Placement number from a "{n}TH PLACE" banner (letters+digits, no spaces), or null.</summary>
+        internal static int? ParsePlacement(string text)
+        {
+            var m = PlacementRegex.Match(text);
+            if (!m.Success || FuzzySharp.Fuzz.Ratio(m.Groups["place"].Value, "PLACE") < 80) return null;
+            var digits = m.Groups["n"].Value.Replace('I', '1').Replace('L', '1').Replace('O', '0');
+            // Real placements are 1..99; anything else is a misread.
+            return int.TryParse(digits, out var n) && n >= 1 && n <= 99 ? n : (int?)null;
+        }
+
+        /// <summary>
+        /// OCR of the end-of-match banner. Its letters are ~400px tall, thin and widely spaced over a
+        /// bright teal background, which the generic ReadRegion path (upscale + max-channel gray) can't
+        /// read. Instead: downscale to ~100px text, and keep only near-white pixels (min channel high,
+        /// which teal fails) as black-on-white for Tesseract.
+        /// </summary>
+        /// <summary>Only the end-of-match banner ("victory"/"defeat"/null): the fast confirmation path.</summary>
+        public string AnalyzeEndBanner(Bitmap frame, IList<Rectangle> excluded = null)
+        {
+            if (frame == null || !_ocr.Available) return null;
+            _excluded = excluded;
+            return ParseEndBanner(ReadEndBanner(frame));
+        }
+
+        private string ReadEndBanner(Bitmap frame)
+        {
+            var rect = ToRect(frame, _regions.EndBanner, false);
+            if (rect.Width < MinOcrPx || rect.Height < MinOcrPx) return null;
+            if (_excluded != null)
+                foreach (var ex in _excluded)
+                    if (ex.IntersectsWith(rect)) return null;
+
+            double k = Math.Min(1.0, 160.0 / rect.Height);
+            int w = Math.Max(1, (int)(rect.Width * k)), h = Math.Max(1, (int)(rect.Height * k));
+            using (var small = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb))
+            {
+                using (var g = Graphics.FromImage(small))
+                {
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                    g.DrawImage(frame, new Rectangle(0, 0, w, h), rect, GraphicsUnit.Pixel);
+                }
+                int white = 0;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        var c = small.GetPixel(x, y);
+                        bool text = Math.Min(c.R, Math.Min(c.G, c.B)) > 190;
+                        if (text) white++;
+                        small.SetPixel(x, y, text ? Color.Black : Color.White);
+                    }
+                // Banner letters cover a few % of the box; skip OCR when nothing white is there.
+                double ratio = (double)white / (w * h);
+                if (ratio < 0.02 || ratio > 0.40) return null;
+                return _ocr.Read(small, EndBannerWhitelist, singleLine: true);
+            }
+        }
+
+        /// <summary>"victory"/"defeat" if the banner text matches (letters only, widely spaced in-game,
+        /// so spaces are dropped; one OCR slip tolerated), else null.</summary>
+        internal static string ParseEndBanner(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var text = new string(raw.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+            // "{n}TH PLACE": 1st place is a win, any other placement a loss.
+            var place = ParsePlacement(text);
+            if (place.HasValue) return place.Value == 1 ? "victory" : "defeat";
+            var letters = new string(text.Where(char.IsLetter).ToArray());
+            if (letters.Length < 5 || letters.Length > 15) return null;
+            // A loss reads "ENEMY VICTORY", so check it before plain "VICTORY": that must never
+            // count as a win. Any "ENEMY" fragment next to VICTORY-ish text is treated as a loss.
+            if (FuzzySharp.Fuzz.Ratio(letters, "ENEMYVICTORY") >= 85) return "defeat";
+            if (letters.Length > 9) return letters.Contains("ENEM") || letters.Contains("NEMY") ? "defeat" : null;
+            if (FuzzySharp.Fuzz.Ratio(letters, "VICTORY") >= 85) return "victory";
+            if (FuzzySharp.Fuzz.Ratio(letters, "DEFEAT") >= 85) return "defeat";
+            return null;
+        }
+
+        private static bool IsMostlyBlack(Bitmap bmp)
+        {
+            if (bmp == null) return false;
+            int darkPixels = 0;
+            int totalSamples = 0;
+            for (int y = 10; y < bmp.Height; y += bmp.Height / 15)
+            {
+                for (int x = 10; x < bmp.Width; x += bmp.Width / 15)
+                {
+                    var c = bmp.GetPixel(x, y);
+                    double brightness = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+                    if (brightness < 12) darkPixels++;
+                    totalSamples++;
+                }
+            }
+            double ratio = (double)darkPixels / totalSamples;
+            return ratio > 0.70;
+        }
+
         /// <summary>Resolve an anchored Region to a pixel rectangle within the frame.</summary>
-        private static Rectangle ToRect(Bitmap b, Region r)
+        private static Rectangle ToRect(Bitmap b, Region r, bool safeArea = true)
         {
             int fw = b.Width, fh = b.Height;
-            int w = (int)(r.W * fw), h = (int)(r.H * fh);
+            double aspect = (double)fw / fh;
+            double targetAspect = 16.0 / 9.0;
+            
+            int virtualWidth = fw;
+            int virtualHeight = fh;
+            int xOffset = 0;
+            int yOffset = 0;
+
+            if (safeArea)
+            {
+                if (aspect > targetAspect)
+                {
+                    virtualWidth = (int)(fh * targetAspect);
+                    xOffset = (fw - virtualWidth) / 2;
+                }
+                else if (aspect < targetAspect)
+                {
+                    virtualHeight = (int)(fw / targetAspect);
+                    yOffset = (fh - virtualHeight) / 2;
+                }
+            }
+
+            int w = (int)(r.W * virtualWidth);
+            int h = (int)(r.H * virtualHeight);
             var a = (r.Anchor ?? "topleft").ToLowerInvariant();
 
             int x;
-            if (a.Contains("right")) x = fw - (int)(r.X * fw) - w;       // X = offset from right edge
-            else if (a.Contains("left")) x = (int)(r.X * fw);           // X = offset from left edge
-            else x = (fw - w) / 2 + (int)(r.X * fw);                    // centered + X offset
+            if (a.Contains("right")) 
+                x = fw - xOffset - (int)(r.X * virtualWidth) - w;
+            else if (a.Contains("left")) 
+                x = xOffset + (int)(r.X * virtualWidth);
+            else 
+                x = xOffset + (virtualWidth - w) / 2 + (int)(r.X * virtualWidth);
 
             int y;
-            if (a.Contains("bottom")) y = fh - (int)(r.Y * fh) - h;      // Y = offset from bottom edge
-            else if (a.Contains("top")) y = (int)(r.Y * fh);           // Y = offset from top edge
-            else y = (fh - h) / 2 + (int)(r.Y * fh);                    // centered + Y offset
+            if (a.Contains("bottom")) 
+                y = fh - yOffset - (int)(r.Y * virtualHeight) - h;
+            else if (a.Contains("top")) 
+                y = yOffset + (int)(r.Y * virtualHeight);
+            else 
+                y = yOffset + (virtualHeight - h) / 2 + (int)(r.Y * virtualHeight);
 
             x = ScreenOps.Clamp(x, 0, fw - 1); y = ScreenOps.Clamp(y, 0, fh - 1);
             w = ScreenOps.Clamp(w, 1, fw - x); h = ScreenOps.Clamp(h, 1, fh - y);
@@ -192,7 +331,8 @@ namespace WarzoneHelper.Game
         /// like the perf overlay / lobby id) since Tesseract reads small text poorly.</summary>
         private string ReadRegion(Bitmap frame, Region region, string whitelist, bool singleLine)
         {
-            var rect = ToRect(frame, region);
+            bool safeArea = (region != _regions.TopBar && region != _regions.Version && region != _regions.LobbyId);
+            var rect = ToRect(frame, region, safeArea);
             if (rect.Width < MinOcrPx || rect.Height < MinOcrPx) return null;
             // Skip regions our own overlay windows are covering, so we never OCR ourselves.
             if (_excluded != null)
@@ -223,11 +363,11 @@ namespace WarzoneHelper.Game
 
         /// <summary>Detects a predominantly red banner (death / damage indicator).</summary>
         private static bool DetectReddishBanner(Bitmap b, Region region, double minRatio) =>
-            ScreenOps.PixelRatio(b, ToRect(b, region),
+            ScreenOps.PixelRatio(b, ToRect(b, region, true),
                 c => c.R > 110 && c.R > c.G * 1.6 && c.R > c.B * 1.6, step: 2) >= minRatio;
 
         /// <summary>Detects a bright/high-contrast prompt banner (deploy / parachute prompt).</summary>
         private static bool DetectBrightBanner(Bitmap b, Region region, double minRatio) =>
-            ScreenOps.PixelRatio(b, ToRect(b, region), c => ScreenOps.Luminance(c) > 190, step: 3) >= minRatio;
+            ScreenOps.PixelRatio(b, ToRect(b, region, true), c => ScreenOps.Luminance(c) > 190, step: 3) >= minRatio;
     }
 }

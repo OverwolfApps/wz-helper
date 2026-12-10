@@ -26,11 +26,11 @@ namespace WarzoneHelper.Game
             Whitelist = "0123456789",
             SingleLine = true,
             MinLength = 18,
-            MaxLength = 20,
+            MaxLength = 30,
             // A 19-digit id fails on any single misread digit, so demand high confidence.
-            Establish = 4, Overturn = 8, Window = 24,
+            Establish = 8, Overturn = 12, Window = 40,
             Clean = s => new string(s.Where(char.IsDigit).ToArray()),  // drop OCR spaces/junk
-            Pattern = new Regex(@"(?<v>\d{18,20})", RegexOptions.Compiled),
+            Pattern = new Regex(@"(?<v>[0-9]{18,22})", RegexOptions.Compiled),
             Validate = v =>
             {
                 if (v.All(c => c == v[0])) return false;
@@ -46,15 +46,14 @@ namespace WarzoneHelper.Game
         public static readonly OcrField GameVersion = new OcrField
         {
             Name = "gameVersion",
-            Whitelist = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.[]+-:",
+            Whitelist = "0123456789.[]:+-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
             SingleLine = true,
             MinLength = 20,
-            MaxLength = 80,
+            MaxLength = 100,
             Establish = 5, Overturn = 8, Window = 24,
             Clean = s => s.Replace(" ", ""),
-            // v = version core + everything after it (the whole watermark token).
-            Pattern = new Regex(@"(?<v>\d{1,2}\.\d{1,2}\.\d{4,}\S+)", RegexOptions.Compiled),
-            Validate = v => Regex.IsMatch(v, @"^\d{1,2}\.\d{1,2}\.\d{4,}") && v.Length >= 20,
+            Pattern = new Regex(@"(?<v>\d{1,5}[.-]\d{1,10}[.-]?\d{0,10}\S*)", RegexOptions.Compiled),
+            Validate = v => Regex.IsMatch(v, @"^\d{1,5}[.-]\d{1,10}") && v.Length >= 20,
         };
 
         /// <summary>A Warzone/Activision display name. Activision IDs are 2-16 characters; the
@@ -71,7 +70,8 @@ namespace WarzoneHelper.Game
             Whitelist = null,           // names vary too much to whitelist; validate by shape
             MinLength = 2,
             MaxLength = 30,             // coarse guard (tag + name + #id); the 2-16 rule is enforced on the core
-            Establish = 2, Overturn = 4, Window = 12,
+            Establish = 6, Overturn = 10, Window = 24,
+            MaxSimilarity = 90,
             Reject = Chrome,
             Pattern = null,
             // Drop rank-emblem / platform-icon OCR bleed (1-2 char edge tokens) before validating,
@@ -121,6 +121,7 @@ namespace WarzoneHelper.Game
         public static readonly OcrField SpectateId = new OcrField
         {
             Name = "spectateId",
+            MaxSimilarity = 90,
             MinLength = 3,
             MaxLength = 24,
             Pattern = new Regex(@"([A-Za-z0-9_\-\[\] ]{3,})#(?<v>\d{3,})", RegexOptions.Compiled)
@@ -135,6 +136,7 @@ namespace WarzoneHelper.Game
         private static OcrField Metric(string name, string pattern, int lo, int hi) => new OcrField
         {
             Name = name,
+            MaxSimilarity = 90,
             Pattern = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.Compiled),
             MinLength = 1, MaxLength = 5,
             Validate = v => int.TryParse(v, out var n) && n >= lo && n <= hi
@@ -148,14 +150,17 @@ namespace WarzoneHelper.Game
         public static readonly OcrField Clock       = new OcrField
         {
             Name = "clock", MinLength = 3, MaxLength = 5,
+            MaxSimilarity = 90,
             Pattern = new Regex(@"(?<v>[0-2]?\d:[0-5]\d)", RegexOptions.Compiled)
         };
 
         /// <summary>Party/invite code: EXACTLY 5 uppercase letters/digits (e.g. 6V4DK, KDFLK, LLJGJ),
         /// isolated. High confidence since the center region also sees other UI text.</summary>
+
         public static readonly OcrField PartyCode = new OcrField
         {
             Name = "partyCode",
+            MaxSimilarity = 90,
             Whitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
             SingleLine = true,
             MinLength = 5,
@@ -179,6 +184,7 @@ namespace WarzoneHelper.Game
         public static readonly OcrField Level = new OcrField
         {
             Name = "level",
+            MaxSimilarity = 90,
             Whitelist = "0123456789",
             MinLength = 1,
             MaxLength = 4,
@@ -190,17 +196,19 @@ namespace WarzoneHelper.Game
         public static readonly OcrField QueueStatus = new OcrField
         {
             Name = "queueStatus",
+            MaxSimilarity = 90,
             SingleLine = true,
-            MinLength = 8,
+            MinLength = 4,
             MaxLength = 60,
             Establish = 2, Overturn = 4, Window = 12,
-            Pattern = new Regex(@"(?<v>(SEARCHING|CONNECTING|LOADING|MATCHING|CANCEL|PING)[^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Compiled),
+            Pattern = new Regex(@"(?<v>(SEARCHING|CONNECTING|CONNECTED|WAITING|LOADING|MATCHING|CANCEL|PING|LOOKING|TRYING|MATCH|BEGINNING)[^\r\n]*)", RegexOptions.IgnoreCase | RegexOptions.Compiled),
             Clean = s => s.Trim()
         };
 
         public static readonly OcrField GameMode = new OcrField
         {
             Name = "gameMode",
+            MaxSimilarity = 90,
             SingleLine = true,
             MinLength = 4,
             MaxLength = 40,
@@ -212,6 +220,7 @@ namespace WarzoneHelper.Game
         public static readonly OcrField MapName = new OcrField
         {
             Name = "mapName",
+            MaxSimilarity = 90,
             SingleLine = true,
             MinLength = 3,
             MaxLength = 30,

@@ -56,6 +56,14 @@ namespace GameHelper.Core.Events
             F("inMatch", "bool", "true when we believe we're in a live match (phase == started)"),
             F("phase", "string", "searching | found | started | ended"));
 
+        public static readonly EventDef QueueStateChanged = new EventDef(
+            EventNames.QueueStateChanged, EventSource.Core,
+            "OCR-derived matchmaking queue status.",
+            F("isSearching", "bool", "true if actively in the queue"),
+            F("statusText", "string", "the exact text of the queue search status"),
+            F("gameMode", "string", "the queued game mode"),
+            F("mapName", "string", "the queued map name"));
+
         public static readonly EventDef HelperError = new EventDef(
             EventNames.HelperError, EventSource.Core, "A fatal/notable agent error.",
             F("message", "string", "error text"));

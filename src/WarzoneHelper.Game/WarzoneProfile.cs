@@ -87,6 +87,10 @@ namespace WarzoneHelper.Game
             // Game auto-launcher & crash-restarter monitor
             yield return new GameLauncherMonitor(cfg, ctx.Bus, ctx.Proc);
 
+            // Optional sounds through Voicemeeter on win / defeat / death / kill (see SoundCues).
+            yield return new SoundCueMonitor(cfg, ctx.Bus);
+            yield return new OrbolayNotifier(cfg, ctx.Bus);
+
             // Register rule to handle the "Run In Safe Mode?" dialog
             if (ctx.WindowWatcher != null)
             {

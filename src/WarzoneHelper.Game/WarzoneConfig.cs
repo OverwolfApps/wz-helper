@@ -38,7 +38,7 @@ namespace WarzoneHelper.Game
             // (>=Min B/s) is classified as the game server that flips the in-match state — the lower
             // one shows as a SERVICE. Tune the split if a real match ever fails to register.
             GameServerTrafficBytesPerSec = 3000;  // announce floor (below this = ignored idle UDP)
-            GameServerMinBytesPerSec = 5000;      // game-server vs service split (>= this = game server).
+            GameServerMinBytesPerSec = 7500;      // game-server vs service split (>= this = game server).
                                                   // Lowered so the real match server is caught every
                                                   // match; lower ones still show as SERVICE. The set-
                                                   // based match state absorbs the lobby+game double.
@@ -73,6 +73,48 @@ namespace WarzoneHelper.Game
         public string GameInstallPath { get; set; } = @"G:\Games\Battle.net\Call of Duty";
         public bool AutoLaunchGame { get; set; } = true;
         public bool AutoRestartOnCrash { get; set; } = true;
+        public bool AutoKillOnHang { get; set; } = true;
+
+        // --- Sound cues through Voicemeeter (see SoundCueMonitor) ---
+        /// <summary>Event name → sound file. An empty or missing entry disables that cue.</summary>
+        public System.Collections.Generic.Dictionary<string, string> SoundCues { get; set; } =
+            new System.Collections.Generic.Dictionary<string, string>
+            {
+                { SoundCueMonitor.MatchWonEvent, @"D:\Audio\Sounds\_UNSORTED\GTA IV - 🗽.mp3" },
+                { SoundCueMonitor.MatchLostEvent, "" },
+                { SoundCueMonitor.DeathEvent, "" },
+                { SoundCueMonitor.KillEvent, "" },
+            };
+        /// <summary>Voicemeeter strip/bus muted while a sound plays (Strip[0] = first input, Bus[0] = A1 output).</summary>
+        public string SoundMuteBus { get; set; } = "Strip[0]";
+        /// <summary>Key held while the recorder starts (push-to-talk).</summary>
+        public char SoundHoldKey { get; set; } = 'Y';
+        /// <summary>Time the key is held before the sound starts, in ms.</summary>
+        public int SoundKeyLeadMs { get; set; } = 500;
+        /// <summary>Extra time the key stays held after the sound has finished, in ms.</summary>
+        public int SoundKeyHoldMs { get; set; } = 500;
+        /// <summary>Virtual-key code that toggles all sound cues on/off (0x7B = F12, 0 = no hotkey).</summary>
+        public int SoundToggleKey { get; set; } = 0x7B;
+        /// <summary>Wait used when a sound's length can't be read, in ms.</summary>
+        public int SoundFallbackDurationMs { get; set; } = 10000;
+        public string VoicemeeterRemoteDll { get; set; } = @"C:\Program Files (x86)\VB\Voicemeeter\VoicemeeterRemote64.dll";
+
+        // --- Orbolay overlay notifications (see OrbolayNotifier) ---
+        /// <summary>Event name → notification text ({field} = event data field). Empty or missing = no notification.</summary>
+        public System.Collections.Generic.Dictionary<string, string> OrbolayNotifications { get; set; } =
+            new System.Collections.Generic.Dictionary<string, string>
+            {
+                { SoundCueMonitor.MatchWonEvent, "Victory!" },
+                { SoundCueMonitor.MatchLostEvent, "Defeat" },
+                { SoundCueMonitor.DeathEvent, "" },
+                { SoundCueMonitor.KillEvent, "" },
+                { SoundCueMonitor.ToggledEvent, "Sound cues {state}" },
+            };
+        public string OrbolayTitle { get; set; } = "Warzone Helper";
+        /// <summary>Icon URL shown with the notification ("" = none).</summary>
+        public string OrbolayIcon { get; set; } = "";
+        /// <summary>Orbolay's websocket port (its config.json "port").</summary>
+        public int OrbolayPort { get; set; } = 6888;
     }
 
     /// <summary>
@@ -127,10 +169,13 @@ namespace WarzoneHelper.Game
         // Lobby top-center search/queue status.
         public Region LobbySearchTop { get; set; } = new Region("top", 0.0, 0.0, 0.35, 0.035);
         // Lobby bottom-left search/queue status box.
-        public Region LobbySearchBottom { get; set; } = new Region("bottomleft", 0.04, 0.10, 0.16, 0.08);
+        public Region LobbySearchBottom { get; set; } = new Region("bottomleft", 0.04, 0.15, 0.16, 0.06);
         // Lobby game mode label (bottom-left).
         public Region LobbyGameMode { get; set; } = new Region("bottomleft", 0.04, 0.30, 0.16, 0.04);
         // Lobby map name label (bottom-left).
         public Region LobbyMapName { get; set; } = new Region("bottomleft", 0.04, 0.24, 0.16, 0.06);
+        // End-of-match result banner (huge "VICTORY" / "DEFEAT"), center. Measured from 3440x1439
+        // victory screens: text spans x 0.19-0.81, y 0.38-0.67.
+        public Region EndBanner { get; set; } = new Region("center", 0.0, 0.025, 0.66, 0.32);
     }
 }

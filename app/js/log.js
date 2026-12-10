@@ -204,6 +204,7 @@ function summarize(name, d) {
   if (name === 'GAME_STATUS_CHANGED') return d.ok ? 'all OK' : (d.activeIssues!=null ? `${d.activeIssues} issue(s)` : `${d.gameTitle}: ${d.change}`);
   if (name === 'LOG_LINE_ADDED') return (d.level ? `[${d.level}] ` : '') + (d.line ? d.line.slice(0,160) : '');
   if (name === 'LOG_FILE_ADDED' || name === 'LOG_FILE_REMOVED') return d.path || '';
+  if (name === 'GAME_STATE_CHANGED') return `🎮 game state → ${d.state}`;
   if (name === 'MATCH_STATE_CHANGED') {
     const m = { searching: '🔍 searching', found: '🎯 match found (lobby)', started: '▶ IN MATCH', ended: '⏹ match ended' };
     return m[d.phase] || (d.inMatch ? '▶ IN MATCH' : '⏹ not in match');

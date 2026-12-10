@@ -11,5 +11,9 @@
   "StatusPollMs": 60000,
   "AutoDownloadGeoDb": true,
   "GeoDbDir": "%LOCALAPPDATA%\\GameHelper\\geoip",
-  "TesseractDataDir": "%LOCALAPPDATA%\\GameHelper\\tessdata"
+  "TesseractDataDir": "%LOCALAPPDATA%\\GameHelper\\tessdata",
+  "AutoLaunchGame": true,
+  "AutoRestartOnCrash": true,
+  "AutoKillOnHang": true,
+  "GameInstallPath": "G:\\Games\\Battle.net\\Call of Duty"
 }

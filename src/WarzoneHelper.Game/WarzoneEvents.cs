@@ -44,11 +44,21 @@ namespace WarzoneHelper.Game
         //     EventNames.HealthChanged, EventSource.ScreenCv, "Health bar fill changed.",
         //     F("health", "number", "0..1 fill fraction"), F("previous", "number", "prior fraction"));
 
+        public static readonly EventDef MatchWon = new EventDef(
+            SoundCueMonitor.MatchWonEvent, EventSource.ScreenCv, "End-of-match VICTORY banner detected.");
+
+        public static readonly EventDef MatchLost = new EventDef(
+            SoundCueMonitor.MatchLostEvent, EventSource.ScreenCv, "End-of-match DEFEAT banner detected.");
+
         public static readonly EventDef PlayerDead = new EventDef(
             EventNames.PlayerDead, EventSource.ScreenCv, "Local player death detected (red banner).");
 
         public static readonly EventDef Deployed = new EventDef(
             EventNames.Deployed, EventSource.ScreenCv, "Deploy/parachute prompt detected.");
+
+        public static readonly EventDef GameStateChanged = new EventDef(
+            EventNames.GameStateChanged, EventSource.ScreenCv, "The high-fidelity OCR game state changed.",
+            F("state", "string", "new game state enum value"), F("previous", "string", "prior game state enum value"));
 
         public static readonly EventDef LobbyIdChanged = new EventDef(
             EventNames.LobbyIdChanged, EventSource.ScreenCv, "The ~19-digit lobby/session id changed (confidence-gated).",

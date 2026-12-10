@@ -105,10 +105,48 @@ function update(name, d) {
   switch (name) {
     case 'GAME_PROCESS_STARTED': setField(els.game, String((d.pids && d.pids[0]) || 'running')); break;
     case 'GAME_PROCESS_STOPPED': setField(els.game, 'closed'); roster.clear(); listSquad = listPlayers = null; updateCounts(); break;
+    case 'GAME_STATE_CHANGED': {
+      const labels = {
+        LOADING_GAME: 'loading game',
+        MAIN_MENU: 'main menu',
+        LOBBY_SELECTING_MODE: 'selecting mode',
+        LOBBY: 'lobby',
+        LOBBY_SEARCHING: 'searching',
+        LOBBY_TRYING_TO_JOIN: 'joining',
+        LOBBY_CONNECTING: 'connecting',
+        LOBBY_LOOKING_FOR_PLAYERS: 'looking for players',
+        LOBBY_CONNECTED: 'connected',
+        LOBBY_LOADING_LEVEL: 'loading level',
+        LOBBY_COUNTDOWN: 'countdown',
+        LOBBY_MATCH_STARTED: 'match started',
+        LOADING_MAP: 'loading map',
+        INGAME_PREPARING_START: 'preparing match',
+        INGAME_MATCH_START: 'match start',
+        INGAME_MATCH_ACTION: 'in match',
+        INGAME_MATCH_END: 'match end',
+        POST_MATCH_SUMMARY: 'post-match'
+      };
+      const label = labels[d.state] || d.state.toLowerCase().replace(/_/g, ' ');
+      const status = d.state.startsWith('INGAME_') ? 'ok' : 'warn';
+      setField(els.match, label, status);
+      break;
+    }
     case 'MATCH_STATE_CHANGED': {
-      const label = { searching: 'searching', found: 'lobby', started: 'in match', ended: 'ended' }[d.phase]
+      // Store the base phase so QUEUE_STATE_CHANGED can interact with it if needed,
+      // but if we are not actively in queue and not in match, it's just 'lobby'.
+      const label = { searching: 'lobby', found: 'lobby', started: 'in match', ended: 'ended' }[d.phase]
         || (d.inMatch ? 'in match' : 'lobby');
       setField(els.match, label, d.inMatch ? 'ok' : 'warn'); break;
+    }
+    case 'QUEUE_STATE_CHANGED': {
+      if (d.isSearching) {
+         let sub = [];
+         if (d.gameMode) sub.push(d.gameMode);
+         if (d.mapName) sub.push(d.mapName);
+         const subTxt = sub.length > 0 ? ` (${sub.join(' - ')})` : '';
+         setField(els.match, `searching${subTxt}`, 'warn');
+      }
+      break;
     }
     case 'PLAYER_JOINED':
     case 'PLAYER_CHANGED': if (d.key) { roster.set(d.key, d.team); updateCounts(); } break;

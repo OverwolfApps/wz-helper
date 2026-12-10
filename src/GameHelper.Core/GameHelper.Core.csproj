@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <!-- Lets the modern dotnet SDK build a net48 target without a full VS install. -->
+    <PackageReference Include="FuzzySharp" Version="2.0.2" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="MaxMind.Db" Version="4.1.0" />

@@ -12,6 +12,28 @@ using GameHelper.Core.Util;
 using GameHelper.Core.Text;
 namespace WarzoneHelper.Game
 {
+    public enum WarzoneGameState
+    {
+        UNKNOWN,
+        LOADING_GAME,
+        MAIN_MENU,
+        LOBBY_SELECTING_MODE,
+        LOBBY,
+        LOBBY_SEARCHING,
+        LOBBY_TRYING_TO_JOIN,
+        LOBBY_CONNECTING,
+        LOBBY_LOOKING_FOR_PLAYERS,
+        LOBBY_CONNECTED,
+        LOBBY_LOADING_LEVEL,
+        LOBBY_COUNTDOWN,
+        LOBBY_MATCH_STARTED,
+        LOADING_MAP,
+        INGAME_PREPARING_START,
+        INGAME_MATCH_START,
+        INGAME_MATCH_ACTION,
+        INGAME_MATCH_END,
+        POST_MATCH_SUMMARY
+    }
     /// <summary>
     /// Drives the CV pipeline on a fixed interval: capture a frame, analyze it, diff against
     /// prior state, and emit DEPLOYED / HEALTH_CHANGED / PLAYER_DEAD / LOBBY_ID_CHANGED.
@@ -30,19 +52,30 @@ namespace WarzoneHelper.Game
         private bool? _wasCapturing;
 
         // Prior state for change detection
-        // private double? _lastHealth;   // health disabled
         private bool _lastDead;
         private bool _lastDeploy;
+        private WarzoneGameState _lastGameState = WarzoneGameState.UNKNOWN;
 
         // Debounce transient banner flicker
+        private string _endBannerCandidate;
+        private int _endBannerStreak;
+        private static readonly TimeSpan ResultAfterMatchWindow = TimeSpan.FromMinutes(3);
+        private const int ResultConfirmFrames = 3;
+        private const int ResultRecheckMs = 100;
+        private DateTime _lastInMatchUtc = DateTime.MinValue;
+        private bool _wasInMatch;
+        private bool _resultFiredThisMatch;
+        private bool _resultRejectLogged;
+        private bool _lobbyUiVisible;
         private int _deadStreak;
         private int _deployStreak;
 
         // Rolling window of recently emitted chat lines to avoid re-firing scrolling text.
         private readonly RecentKeySet _recentChat = new RecentKeySet(40);
         // Chat lingers on screen for seconds while OCR garbage flickers frame-to-frame, so require a
-        // message on 3 frames within an 8s window (gap-tolerant) before emitting.
-        private readonly WindowedVote _chatVotes = new WindowedVote(3, TimeSpan.FromSeconds(8));
+        // message on 6 frames within an 8s window (gap-tolerant) before emitting.
+        private readonly WindowedVote _chatVotes = new WindowedVote(6, TimeSpan.FromSeconds(8));
+        private readonly WindowedVote _feedVotes = new WindowedVote(6, TimeSpan.FromSeconds(8));
         // Lobby id / party-set jitter between frames: only accept a value that reads identically for
         // several consecutive frames before emitting a change.
         private readonly StableValue<string> _lobby = new StableValue<string>(3);
@@ -83,14 +116,234 @@ namespace WarzoneHelper.Game
                     var s = _analyzer.Analyze(frame.Bitmap, inMatch, frame.ExcludedRects);
                     Evaluate(s, inMatch);
                 }
+                ConfirmEndBannerFast(inMatchNow: _match != null && _match.InMatch);
             }
             catch (Exception ex) { _bus.Log($"[screen] {ex.Message}"); }
             finally { Interlocked.Exchange(ref _busy, 0); }
         }
 
+        /// <summary>
+        /// Emits MATCH_WON / MATCH_LOST from the end-of-match banner, guarded so a stray read can't fire it.
+        /// The caller already guarantees the game process runs and the frame is the game's own window.
+        /// On top of that a result only counts when ALL of these hold:
+        ///  1. a match was actually played: we were in a match within the last
+        ///     <see cref="ResultAfterMatchWindow"/> (the banner shows at the very end of a match);
+        ///  2. no result was emitted for this match yet (re-armed when the next match starts);
+        ///  3. the same banner text was read on <see cref="ResultConfirmFrames"/> consecutive frames;
+        ///  4. no lobby UI (mode/map labels) is visible on the same frame.
+        /// Rejections are logged once per showing, so a missed result can be diagnosed from the log.
+        /// </summary>
+        /// <summary>
+        /// The regular poll runs once a second, so waiting for 3 confirming polls would take ~3 s.
+        /// Once a banner candidate is seen, re-capture right away at a short interval and read only
+        /// the banner (cheap compared with a full analysis), so the result is confirmed within a few
+        /// hundred ms of the first sighting.
+        /// </summary>
+        private void ConfirmEndBannerFast(bool inMatchNow)
+        {
+            for (int i = 0; i < ResultConfirmFrames + 2; i++)
+            {
+                if (_endBannerCandidate == null || _endBannerStreak >= ResultConfirmFrames) return;
+                Thread.Sleep(ResultRecheckMs);
+                using (var frame = _source.Capture())
+                {
+                    if (frame?.Bitmap == null) return;
+                    var banner = _analyzer.AnalyzeEndBanner(frame.Bitmap, frame.ExcludedRects);
+                    // Lobby labels aren't re-read here; the last full analysis already checked them.
+                    EvaluateMatchResult(new ScreenState { EndBanner = banner }, inMatchNow);
+                }
+            }
+        }
+
+        private void EvaluateMatchResult(ScreenState s, bool inMatch)
+        {
+            var now = DateTime.UtcNow;
+            if (inMatch)
+            {
+                if (!_wasInMatch) _resultFiredThisMatch = false; // a new match started: re-arm
+                _lastInMatchUtc = now;
+            }
+            _wasInMatch = inMatch;
+
+            // 3. consecutive-frame confirmation
+            if (s.EndBanner != null && s.EndBanner == _endBannerCandidate) _endBannerStreak++;
+            else { _endBannerCandidate = s.EndBanner; _endBannerStreak = s.EndBanner != null ? 1 : 0; }
+            if (s.EndBanner == null) { _resultRejectLogged = false; return; }
+            if (_endBannerStreak < ResultConfirmFrames) return;
+
+            string reject = null;
+            if (_lastInMatchUtc == DateTime.MinValue || now - _lastInMatchUtc > ResultAfterMatchWindow)
+                reject = "no match played recently";                                    // 1
+            else if (_resultFiredThisMatch)
+                reject = "result already reported for this match";                     // 2
+            else if (_lobbyUiVisible)
+                reject = "lobby UI visible";                                            // 4
+
+            if (reject != null)
+            {
+                if (!_resultRejectLogged && !_resultFiredThisMatch)
+                    _bus.Log($"[screen] Ignored '{s.EndBanner}' banner: {reject}.");
+                _resultRejectLogged = true;
+                return;
+            }
+
+            _resultFiredThisMatch = true;
+            if (s.EndBanner == "victory") WarzoneEvents.MatchWon.Emit(_bus);
+            else WarzoneEvents.MatchLost.Emit(_bus);
+        }
+
         private void Evaluate(ScreenState s, bool inMatch)
         {
-            // Health disabled — the bar-fill estimate is unreliable and unused. (Commented out.)
+            // --- Game State Classification ---
+            var state = WarzoneGameState.UNKNOWN;
+
+            string searchTop = s.LobbySearchTop ?? "";
+            string searchBottom = s.LobbySearchBottom ?? "";
+            string gameMode = s.LobbyGameMode ?? "";
+            string mapName = s.LobbyMapName ?? "";
+            string specText = s.SpectatingText ?? "";
+
+            if (inMatch)
+            {
+                bool isPrematch = false;
+                if (!string.IsNullOrEmpty(s.DeployBannerText))
+                {
+                    string dbText = s.DeployBannerText.ToLowerInvariant();
+                    if (dbText.Contains("deploy") || dbText.Contains("begin") || dbText.Contains("will") || dbText.Contains("in:"))
+                    {
+                        isPrematch = true;
+                    }
+                }
+
+                if (isPrematch)
+                {
+                    state = WarzoneGameState.INGAME_PREPARING_START;
+                }
+                else if (s.DeployBannerVisible == true || specText.IndexOf("ENTERING", StringComparison.OrdinalIgnoreCase) >= 0 || specText.IndexOf("WARZONE", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    state = WarzoneGameState.INGAME_MATCH_START;
+                }
+                else
+                {
+                    state = WarzoneGameState.INGAME_MATCH_ACTION;
+                }
+            }
+            else
+            {
+                if (s.IsDark == true && string.IsNullOrEmpty(s.LobbyId) && string.IsNullOrEmpty(searchTop) && string.IsNullOrEmpty(searchBottom))
+                {
+                    state = WarzoneGameState.LOADING_GAME;
+                }
+                else
+                {
+                    string search = (searchTop + " " + searchBottom).ToUpperInvariant();
+                bool hasParty = s.PartyLines != null && s.PartyLines.Any(l => {
+                    var clean = OcrFields.PlayerName.Parse(l);
+                    if (clean == null || clean.Length < 4) return false;
+                    if (clean.Contains(" ") && clean.Length < 8) return false;
+                    char first = clean[0];
+                    if (!char.IsLetter(first) && first != '[') return false;
+                    return true;
+                });
+
+                bool hasMenuChrome = s.PartyLines != null && s.PartyLines.Any(l => {
+                    var lower = l.ToLowerInvariant();
+                    return lower.Contains("invite") || lower.Contains("party") || lower.Contains("online") || lower.Contains("friends");
+                });
+
+                if (string.IsNullOrEmpty(s.GameVersion) && 
+                    string.IsNullOrEmpty(searchTop) && 
+                    string.IsNullOrEmpty(searchBottom) && 
+                    string.IsNullOrEmpty(gameMode) && 
+                    string.IsNullOrEmpty(mapName) && 
+                    string.IsNullOrEmpty(s.LobbyId) &&
+                    !hasParty)
+                {
+                    state = WarzoneGameState.LOADING_GAME;
+                }
+                else if (string.IsNullOrEmpty(searchTop) && 
+                          string.IsNullOrEmpty(searchBottom) && 
+                          string.IsNullOrEmpty(gameMode) && 
+                          string.IsNullOrEmpty(s.LobbyId) &&
+                          !hasParty && !hasMenuChrome)
+                {
+                    state = WarzoneGameState.MAIN_MENU;
+                }
+                else if (!string.IsNullOrEmpty(s.LobbyId) && 
+                          !hasParty && !hasMenuChrome &&
+                          string.IsNullOrEmpty(searchTop) &&
+                          string.IsNullOrEmpty(searchBottom))
+                {
+                    state = WarzoneGameState.LOADING_MAP;
+                }
+                else
+                {
+                    if (search.Contains("MATCH STARTED"))
+                    {
+                        state = WarzoneGameState.LOBBY_MATCH_STARTED;
+                    }
+                    else if (search.Contains("LOADING LEVEL") || search.Contains("WAITING"))
+                    {
+                        state = WarzoneGameState.LOBBY_LOADING_LEVEL;
+                    }
+                    else if (search.Contains("CONNECTED"))
+                    {
+                        state = WarzoneGameState.LOBBY_CONNECTED;
+                    }
+                    else if (search.Contains("LOOKING"))
+                    {
+                        state = WarzoneGameState.LOBBY_LOOKING_FOR_PLAYERS;
+                    }
+                    else if (search.Contains("CONNECTING"))
+                    {
+                        state = WarzoneGameState.LOBBY_CONNECTING;
+                    }
+                    else if (search.Contains("TRYING") || search.Contains("JOIN"))
+                    {
+                        state = WarzoneGameState.LOBBY_TRYING_TO_JOIN;
+                    }
+                    else if (search.Contains("SEARCHING"))
+                    {
+                        state = WarzoneGameState.LOBBY_SEARCHING;
+                    }
+                    else if (search.Contains("BEGINNING") || System.Text.RegularExpressions.Regex.IsMatch(search, @"\b[1-9]\b"))
+                    {
+                        state = WarzoneGameState.LOBBY_COUNTDOWN;
+                    }
+                    else if (s.PartyLines != null && s.PartyLines.Length > 0 && s.PartyLines.Any(l => l.Contains("SEARCHING FOR PLAYERS")))
+                    {
+                        state = WarzoneGameState.LOBBY_SEARCHING;
+                    }
+                    else if (s.PartyLines != null && s.PartyLines.Length > 0 && s.PartyLines.Any(l => l.Contains("PLAYERS") && !l.Contains("MORE")))
+                    {
+                        state = WarzoneGameState.LOBBY_CONNECTING;
+                    }
+                    else
+                    {
+                        if (mapName.IndexOf("WARZI", StringComparison.OrdinalIgnoreCase) >= 0 || 
+                            gameMode.IndexOf("PLAY", StringComparison.OrdinalIgnoreCase) >= 0 || 
+                            (hasMenuChrome && string.IsNullOrEmpty(gameMode)))
+                        {
+                            state = WarzoneGameState.LOBBY_SELECTING_MODE;
+                        }
+                        else
+                        {
+                            state = WarzoneGameState.LOBBY;
+                        }
+                    }
+                }
+            }
+        }
+
+            if (state != _lastGameState)
+            {
+                var prev = _lastGameState;
+                _lastGameState = state;
+                WarzoneEvents.GameStateChanged.Emit(_bus, e => e
+                    .With("state", state.ToString())
+                    .With("previous", prev.ToString()));
+            }
+            // Health disabled — the bar-fill estimate is unreliable and unused.
             // if (inMatch && s.HealthFraction.HasValue)
             // {
             //     double h = Math.Round(s.HealthFraction.Value, 2);
@@ -98,7 +351,8 @@ namespace WarzoneHelper.Game
             //     {
             //         var prev = _lastHealth;
             //         _lastHealth = h;
-            //         WarzoneEvents.HealthChanged.Emit(_bus, e => e.With("health", h).With("previous", prev));
+            //         WarzoneEvents.HealthChanged.Emit(_bus, e => e
+            //             .With("health", h).With("previous", prev));
             //     }
             // }
 
@@ -108,6 +362,10 @@ namespace WarzoneHelper.Game
             if (dead && !_lastDead)
                 WarzoneEvents.PlayerDead.Emit(_bus);
             _lastDead = dead;
+
+            // Lobby labels come only from the full analysis; the fast banner re-checks reuse this.
+            _lobbyUiVisible = !string.IsNullOrEmpty(s.LobbyGameMode) || !string.IsNullOrEmpty(s.LobbyMapName);
+            EvaluateMatchResult(s, inMatch);
 
             // Deploy prompt
             if (s.DeployBannerVisible == true) _deployStreak++; else _deployStreak = 0;
@@ -146,7 +404,6 @@ namespace WarzoneHelper.Game
 
             // Party list (lobby): parse OCR lines into structured members, then emit only when the
             // set is STABLE across consecutive frames (OCR jitters frame-to-frame) and has changed.
-            /*
             if (s.PartyLines != null && s.PartyLines.Length > 0)
             {
                 var members = PartyParser.Parse(s.PartyLines);
@@ -168,7 +425,6 @@ namespace WarzoneHelper.Game
                         .With("members", payload).With("count", payload.Length).With("selfIndex", selfIndex));
                 }
             }
-            */
 
             // Party code (cached; persists until it changes, not per match).
             if (!string.IsNullOrEmpty(s.PartyCode) && s.PartyCode != _lastPartyCode)
@@ -212,9 +468,11 @@ namespace WarzoneHelper.Game
             // Killfeed + event log: emit each new entry once (feed lines persist across frames).
             if (s.FeedLines != null && s.FeedLines.Length > 0)
             {
+                var now = DateTime.UtcNow;
                 foreach (var item in FeedParser.Parse(s.FeedLines))
                 {
                     if (_recentChat.Contains(item.Key)) continue;
+                    if (!_feedVotes.Cast(item.Key, now)) continue;
                     _recentChat.Add(item.Key);
                     #region OCR dump — parsed killfeed entries
                     GameHelper.Core.Screen.OcrDump.Dump("feed", item.Type == "kill"
@@ -227,6 +485,7 @@ namespace WarzoneHelper.Game
                         WarzoneEvents.KillfeedEntry.Emit(_bus, e => e
                             .With("player", item.Player).With("event", item.Event));
                 }
+                _feedVotes.Prune(now);
             }
 
             // Spectating (when dead): emit on change of spectated player.
@@ -240,7 +499,24 @@ namespace WarzoneHelper.Game
                         .With("name", s.SpectatingName).With("id", s.SpectatingId));
                 }
             }
+
+            // Queue status: if top or bottom queue status is populated, emit QUEUE_STATE_CHANGED
+            bool isSearching = !string.IsNullOrEmpty(s.LobbySearchTop) || !string.IsNullOrEmpty(s.LobbySearchBottom);
+            string queueText = s.LobbySearchTop ?? s.LobbySearchBottom;
+            string qKey = $"{isSearching}:{queueText}";
+            if (qKey != _lastQueueKey)
+            {
+                _lastQueueKey = qKey;
+                CoreEvents.QueueStateChanged.Emit(_bus, e => e
+                    .With("isSearching", isSearching)
+                    .With("statusText", queueText)
+                    .With("gameMode", s.LobbyGameMode)
+                    .With("mapName", s.LobbyMapName));
+            }
         }
+
+        private string _lastQueueKey;
+
 
 
         private void SetCapturing(bool active)
