@@ -112,7 +112,7 @@ namespace WarzoneHelper.Game
                     catch (IOException) { Thread.Sleep(200); }
                 }
                 if (string.IsNullOrWhiteSpace(text)) { _bus.Log("[sound] settings.jsonc is empty; keeping current sound settings."); return; }
-                fresh = Newtonsoft.Json.JsonConvert.DeserializeObject<WarzoneConfig>(text);
+                fresh = (WarzoneConfig)GameHelper.Core.Config.HelperConfig.Parse(text, typeof(WarzoneConfig));
                 if (fresh == null) throw new InvalidDataException("no settings object");
             }
             catch (Exception ex)

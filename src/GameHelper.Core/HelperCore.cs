@@ -66,6 +66,9 @@ namespace GameHelper.Core
             _match.Changed += (phase, inMatch) => CoreEvents.MatchStateChanged.Emit(_bus, e =>
                 e.With("inMatch", inMatch).With("phase", phase.ToString().ToLowerInvariant()));
 
+            if (GameHelper.Core.Config.HelperConfig.LastLoadError != null)
+                _bus.Log($"[config] SETTINGS FILE NOT LOADED, running on defaults: {GameHelper.Core.Config.HelperConfig.LastLoadError}");
+
             // GeoIP (shared)
             _geo = new GeoIpResolver();
             try { _geo.Load(_cfg.ExpandedGeoDbDir(), _cfg.AutoDownloadGeoDb, _bus.Log); }

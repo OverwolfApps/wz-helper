@@ -160,6 +160,21 @@ namespace GameHelper.Core.Config
         public static string DefaultConfigPath(string game) =>
             Path.Combine(GameDataDir(game), "settings.jsonc");
 
+        /// <summary>Lists/dictionaries in the file replace the defaults instead of being merged into
+        /// them, so removing an entry (e.g. a sound cue) really removes it.</summary>
+        public static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
+        {
+            ObjectCreationHandling = ObjectCreationHandling.Replace,
+        };
+
+        /// <summary>Why the last load fell back to defaults (null when it loaded fine). Read by the
+        /// host after its log file is open, so a broken settings file is visible in the log.</summary>
+        public static string LastLoadError { get; private set; }
+
+        /// <summary>Parse JSONC text into the given config type.</summary>
+        public static HelperConfig Parse(string text, Type type) =>
+            (HelperConfig)JsonConvert.DeserializeObject(text, type, JsonSettings);
+
         /// <summary>Load the JSONC config (comments allowed), writing a commented default if missing.
         /// <paramref name="factory"/> supplies a fresh game-typed default so the concrete (derived)
         /// config type round-trips.</summary>
@@ -171,8 +186,8 @@ namespace GameHelper.Core.Config
                 if (File.Exists(path))
                 {
                     // Newtonsoft ignores // and /* */ comments, so .jsonc parses directly.
-                    var cfg = (HelperConfig)JsonConvert.DeserializeObject(File.ReadAllText(path), def.GetType());
-                    if (cfg != null) { log?.Invoke($"[config] loaded {path}"); return cfg; }
+                    var cfg = Parse(File.ReadAllText(path), def.GetType());
+                    if (cfg != null) { LastLoadError = null; log?.Invoke($"[config] loaded {path}"); return cfg; }
                 }
                 else
                 {
@@ -181,7 +196,11 @@ namespace GameHelper.Core.Config
                     return def;
                 }
             }
-            catch (Exception ex) { log?.Invoke($"[config] error ({ex.Message}); using defaults"); }
+            catch (Exception ex)
+            {
+                LastLoadError = $"{path}: {ex.Message}";
+                log?.Invoke($"[config] error ({ex.Message}); using defaults");
+            }
             return def;
         }
 
@@ -204,7 +223,7 @@ namespace GameHelper.Core.Config
             {
                 if (File.Exists(path))
                 {
-                    var cfg = (HelperConfig)JsonConvert.DeserializeObject(File.ReadAllText(path), def.GetType());
+                    var cfg = Parse(File.ReadAllText(path), def.GetType());
                     if (cfg != null) return cfg;
                 }
             }
