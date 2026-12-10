@@ -119,18 +119,34 @@ function toRect(r, name) {
 // pixel rect -> {X,Y,W,H} for the region's anchor
 function fromRect(anchor, name, px, py, pw, ph) {
   const ar = area(usesSafeArea(name)), a = (anchor||'topleft').toLowerCase();
-  const W = +(pw / ar.w).toFixed(4), H = +(ph / ar.h).toFixed(4);
+  const W = fraction(pw, ar.w), H = fraction(ph, ar.h);
   // pixel size toRect will compute from the stored fractions
   const w = int(W * ar.w), h = int(H * ar.h);
   let X, Y;
-  if (a.includes('right')) X = (cw - ar.x - px - w) / ar.w;
-  else if (a.includes('left')) X = (px - ar.x) / ar.w;
-  else X = (px - ar.x - int((ar.w - w) / 2)) / ar.w;
-  if (a.includes('bottom')) Y = (ch - ar.y - py - h) / ar.h;
-  else if (a.includes('top')) Y = (py - ar.y) / ar.h;
-  else Y = (py - ar.y - int((ar.h - h) / 2)) / ar.h;
-  return { X:+X.toFixed(4), Y:+Y.toFixed(4), W, H };
+  if (a.includes('right')) X = fraction(cw - ar.x - px - w, ar.w);
+  else if (a.includes('left')) X = fraction(px - ar.x, ar.w);
+  else X = fraction(px - ar.x - int((ar.w - w) / 2), ar.w);
+  if (a.includes('bottom')) Y = fraction(ch - ar.y - py - h, ar.h);
+  else if (a.includes('top')) Y = fraction(py - ar.y, ar.h);
+  else Y = fraction(py - ar.y - int((ar.h - h) / 2), ar.h);
+  return { X, Y, W, H };
 }
+// C# Math.Round(v, 4, MidpointRounding.AwayFromZero)
+const round4 = (v) => Math.sign(v) * Math.round(Math.abs(v) * 1e4) / 1e4;
+// pixels/size with 4 decimals, nudged so int(fraction * size) lands on the same pixel (Region.Fraction)
+function fraction(pixels, size) {
+  const target = int(roundAway(pixels));
+  let f = round4(pixels / size);
+  for (let i = 0; i < 3; i++) {
+    const got = int(f * size);
+    if (got < target) f = round4(f + 0.0001);
+    else if (got > target) f = round4(f - 0.0001);
+    else break;
+  }
+  return f;
+}
+// C# Math.Round(v, MidpointRounding.AwayFromZero)
+const roundAway = (v) => Math.sign(v) * Math.round(Math.abs(v));
 // ---- end of port ----
 
 function render() {

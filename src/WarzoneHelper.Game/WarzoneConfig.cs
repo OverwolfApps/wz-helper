@@ -189,21 +189,40 @@ namespace WarzoneHelper.Game
             var area = Area(frameWidth, frameHeight, safeArea);
             double aw = area.Width, ah = area.Height;
             var a = (Anchor ?? "topleft").ToLowerInvariant();
-            W = Round(width / aw);
-            H = Round(height / ah);
+            W = Fraction(width, area.Width);
+            H = Fraction(height, area.Height);
             // The pixel size ToRect will compute from the stored fractions, with its integer maths,
             // so the anchored offset puts the box back where it was drawn.
             int w = (int)(W * area.Width), h = (int)(H * area.Height);
-            if (a.Contains("right")) X = Round((frameWidth - area.X - x - w) / aw);
-            else if (a.Contains("left")) X = Round((x - area.X) / aw);
-            else X = Round((x - area.X - (area.Width - w) / 2) / aw);
-            if (a.Contains("bottom")) Y = Round((frameHeight - area.Y - y - h) / ah);
-            else if (a.Contains("top")) Y = Round((y - area.Y) / ah);
-            else Y = Round((y - area.Y - (area.Height - h) / 2) / ah);
+            if (a.Contains("right")) X = Fraction(frameWidth - area.X - x - w, area.Width);
+            else if (a.Contains("left")) X = Fraction(x - area.X, area.Width);
+            else X = Fraction(x - area.X - (area.Width - w) / 2, area.Width);
+            if (a.Contains("bottom")) Y = Fraction(frameHeight - area.Y - y - h, area.Height);
+            else if (a.Contains("top")) Y = Fraction(y - area.Y, area.Height);
+            else Y = Fraction(y - area.Y - (area.Height - h) / 2, area.Height);
+        }
+
+        /// <summary>
+        /// <paramref name="pixels"/> / <paramref name="size"/> with 4 decimals, nudged by 0.0001 when
+        /// rounding would make ToRect's (int)(fraction * size) land on a neighbouring pixel.
+        /// tools/region-editor.html carries the same function.
+        /// </summary>
+        internal static double Fraction(double pixels, int size)
+        {
+            int target = (int)System.Math.Round(pixels, System.MidpointRounding.AwayFromZero);
+            double f = Round(pixels / size);
+            for (int i = 0; i < 3; i++)
+            {
+                int got = (int)(f * size);
+                if (got < target) f = Round(f + 0.0001);
+                else if (got > target) f = Round(f - 0.0001);
+                else break;
+            }
+            return f;
         }
 
         private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
-        private static double Round(double v) => System.Math.Round(v, 4);
+        private static double Round(double v) => System.Math.Round(v, 4, System.MidpointRounding.AwayFromZero);
     }
 
     // Defaults measured from 3440x1440 (21:9) reference frames in .references/Screenshots and

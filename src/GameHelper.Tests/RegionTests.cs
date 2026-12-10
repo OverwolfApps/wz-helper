@@ -70,12 +70,8 @@ namespace GameHelper.Tests
                     var copy = new Region { Anchor = anchor };
                     copy.SetFromRect(rect.X, rect.Y, rect.Width, rect.Height, width, height, safeArea);
 
-                    // Fractions are stored with 4 decimals, so a pixel of drift is allowed.
-                    var back = copy.ToRect(width, height, safeArea);
-                    Assert.InRange(Math.Abs(back.X - rect.X), 0, 1);
-                    Assert.InRange(Math.Abs(back.Y - rect.Y), 0, 1);
-                    Assert.InRange(Math.Abs(back.Width - rect.Width), 0, 1);
-                    Assert.InRange(Math.Abs(back.Height - rect.Height), 0, 1);
+                    // The stored 4-decimal fractions must reproduce the same pixels.
+                    Assert.Equal(rect, copy.ToRect(width, height, safeArea));
                 }
         }
 
