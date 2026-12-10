@@ -22,7 +22,9 @@ namespace WarzoneHelper.Game
         public bool PartyIsMatchList; // true when the player list is the large match/lobby list
         public string SpectatingName; // player currently being spectated (id stripped)
         public string SpectatingId;   // the #NNNN suffix, if read
-        public string PartyCode;      // cached party/invite code (persists until it changes)
+        #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+        // public string PartyCode;      // cached party/invite code (persists until it changes)
+        #endregion
         public string GameVersion;    // on-screen build/version watermark (confidence-gated)
         public Dictionary<string, object> Inspect; // inspect-player panel details (activisionId, ...)
         public System.Collections.Generic.Dictionary<string, object> Perf; // top overlay telemetry
@@ -65,7 +67,9 @@ namespace WarzoneHelper.Game
         private readonly FieldTracker _lobbyId = new FieldTracker(OcrFields.LobbyId);
         private readonly FieldTracker _spectateName = new FieldTracker(OcrFields.PlayerName);
         private readonly FieldTracker _spectateId = new FieldTracker(OcrFields.SpectateId);
-        private readonly FieldTracker _partyCode = new FieldTracker(OcrFields.PartyCode);
+        #region PartyCode (disabled; uncomment to re-enable)
+        // private readonly FieldTracker _partyCode = new FieldTracker(OcrFields.PartyCode);
+        #endregion
         private readonly FieldTracker _gameVersion = new FieldTracker(OcrFields.GameVersion);
         // Transient texts: they clear again ~3 s (6 reads) after leaving the screen, so "searching" and
         // "deploying" don't stay stuck.
@@ -149,19 +153,19 @@ namespace WarzoneHelper.Game
                     // Lobby: top-right panel. Many members => the full match/lobby list, not your party.
                     s.PartyLines = ScreenOps.SplitLines(ReadRegion(frame, _regions.Party, null, singleLine: false));
                     s.PartyIsMatchList = (s.PartyLines?.Length ?? 0) > 8;
-                    // Party/invite code (party-code menu). Confidence-gated; persists once set.
-                    // Party/invite code: the center-region OCR is unreliable (reads noise / codes that
-                    // don't match), so we DON'T emit from it — the ClipboardPartyCodeMonitor is the
-                    // authoritative source. We still read + dump it so the region can be tuned later.
-                    // The read only feeds the dump, so it is skipped while dumping is off.
-                    if (OcrDump.Enabled)
-                    {
-                        var partyCodeRaw = ReadRegion(frame, _regions.PartyCode, OcrFields.PartyCode.Whitelist, singleLine: true);
-                        // _partyCode.Observe(partyCodeRaw);   // disabled: clipboard is the source
-                        #region OCR dump — only the validated code
-                        OcrDump.Dump("partycode", OcrFields.PartyCode.Parse(partyCodeRaw));
-                        #endregion
-                    }
+                    #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+                    // // Party/invite code (party-code menu). Confidence-gated; persists once set.
+                    // // Party/invite code: the center-region OCR is unreliable (reads noise / codes that
+                    // // don't match), so we DON'T emit from it — the ClipboardPartyCodeMonitor is the
+                    // // authoritative source. We still read + dump it so the region can be tuned later.
+                    // // The read only feeds the dump, so it is skipped while dumping is off.
+                    // if (OcrDump.Enabled)
+                    // {
+                    //     var partyCodeRaw = ReadRegion(frame, _regions.PartyCode, OcrFields.PartyCode.Whitelist, singleLine: true);
+                    //     // _partyCode.Observe(partyCodeRaw);   // disabled: clipboard is the source
+                    //     OcrDump.Dump("partycode", OcrFields.PartyCode.Parse(partyCodeRaw));
+                    // }
+                    #endregion
                     // Inspect-player detail panel (rich per-player data; only parses on that screen).
                     s.Inspect = InspectParser.Parse(ReadRegion(frame, _regions.Inspect, null, singleLine: false));
 
@@ -181,7 +185,9 @@ namespace WarzoneHelper.Game
                     var mapNameRaw = ReadRegion(frame, _regions.LobbyMapName, null, singleLine: true);
                     s.LobbyMapName = OcrFields.MapName.Parse(mapNameRaw);
                 }
-                s.PartyCode = _partyCode.Value;   // cached value (never cleared per match)
+                #region PartyCode (disabled; uncomment to re-enable)
+                // s.PartyCode = _partyCode.Value;   // cached value (never cleared per match)
+                #endregion
 
                 // End-of-match banner. Read in and out of match: the match state may already have
                 // flipped to "lobby" when the banner appears.

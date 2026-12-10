@@ -154,23 +154,24 @@ namespace WarzoneHelper.Game
             Pattern = new Regex(@"(?<v>[0-2]?\d:[0-5]\d)", RegexOptions.Compiled)
         };
 
-        /// <summary>Party/invite code: EXACTLY 5 uppercase letters/digits (e.g. 6V4DK, KDFLK, LLJGJ),
-        /// isolated. High confidence since the center region also sees other UI text.</summary>
-
-        public static readonly OcrField PartyCode = new OcrField
-        {
-            Name = "partyCode",
-            MaxSimilarity = 90,
-            Whitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-            SingleLine = true,
-            MinLength = 5,
-            MaxLength = 5,
-            Establish = 3, Overturn = 6, Window = 16,
-            Clean = s => new string(s.Where(c => char.IsLetterOrDigit(c)).ToArray()).ToUpperInvariant(),
-            Pattern = new Regex(@"^(?<v>[A-Z0-9]{5})$", RegexOptions.Compiled),
-            // "SSSION"/"SESSION" is a recurring OCR false positive (from the word SESSION nearby).
-            Reject = new[] { "sssion", "session" },
-        };
+        #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+        // /// <summary>Party/invite code: EXACTLY 5 uppercase letters/digits (e.g. 6V4DK, KDFLK, LLJGJ),
+        // /// isolated. High confidence since the center region also sees other UI text.</summary>
+        // public static readonly OcrField PartyCode = new OcrField
+        // {
+        //     Name = "partyCode",
+        //     MaxSimilarity = 90,
+        //     Whitelist = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        //     SingleLine = true,
+        //     MinLength = 5,
+        //     MaxLength = 5,
+        //     Establish = 3, Overturn = 6, Window = 16,
+        //     Clean = s => new string(s.Where(c => char.IsLetterOrDigit(c)).ToArray()).ToUpperInvariant(),
+        //     Pattern = new Regex(@"^(?<v>[A-Z0-9]{5})$", RegexOptions.Compiled),
+        //     // "SSSION"/"SESSION" is a recurring OCR false positive (from the word SESSION nearby).
+        //     Reject = new[] { "sssion", "session" },
+        // };
+        #endregion
 
         /// <summary>Chat channel tag: MATCH / PARTY / SQUAD / ALL.</summary>
         public static readonly OcrField ChatChannel = new OcrField

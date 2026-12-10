@@ -85,7 +85,9 @@ export type AppEvent =
     | BaseHelperEvent<'MATCH_LIST_CHANGED', { members: unknown[]; count: number; selfIndex: number }>
     | BaseHelperEvent<'SPECTATING_PLAYER', { name: string; id: string }>
     | BaseHelperEvent<'PERF_STATS', { fps: number; latencyMs: number; gameLatencyMs: number; packetLossPct: number; gpuTemp: number; vramPct: number; clock: string }>
-    | BaseHelperEvent<'PARTY_CODE_CHANGED', { code: string }>
+    //#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+    // | BaseHelperEvent<'PARTY_CODE_CHANGED', { code: string }>
+    //#endregion
     | BaseHelperEvent<'GAME_VERSION_CHANGED', { raw: string; version: string; config: string; changelist: string; patch: string; epoch: string; platform: string; hash: string; previous: string }>
     | BaseHelperEvent<'PLAYER_INSPECTED', { activisionId: string; level: number; rank: string; platform: string; input: string }>
     | BaseHelperEvent<'KILLFEED_ENTRY', { killer?: string; victim?: string; player?: string; event?: string }>

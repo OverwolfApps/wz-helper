@@ -1,3 +1,5 @@
+#region PartyCode (disabled: party codes no longer exist in the game; remove the /* */ to re-enable)
+/*
 using System;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -79,3 +81,5 @@ namespace WarzoneHelper.Game
         }
     }
 }
+*/
+#endregion

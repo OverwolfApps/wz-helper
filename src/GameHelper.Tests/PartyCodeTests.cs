@@ -1,3 +1,5 @@
+#region PartyCode (disabled with ClipboardPartyCodeMonitor; remove the /* */ to re-enable)
+/*
 using WarzoneHelper.Game;
 using Xunit;
 
@@ -21,3 +23,5 @@ namespace GameHelper.Tests
             Assert.Equal(expected, ClipboardPartyCodeMonitor.IsPartyCode(text));
     }
 }
+*/
+#endregion

@@ -50,7 +50,9 @@ namespace WarzoneHelper.Game
                 { Game.OcrFields.PlayerName.Name, Game.OcrFields.PlayerName },
                 { Game.OcrFields.Level.Name, Game.OcrFields.Level },
                 { Game.OcrFields.SpectateId.Name, Game.OcrFields.SpectateId },
-                { Game.OcrFields.PartyCode.Name, Game.OcrFields.PartyCode },
+                #region PartyCode (disabled; uncomment to re-enable)
+                // { Game.OcrFields.PartyCode.Name, Game.OcrFields.PartyCode },
+                #endregion
                 { Game.OcrFields.ChatChannel.Name, Game.OcrFields.ChatChannel },
                 { Game.OcrFields.Fps.Name, Game.OcrFields.Fps },
                 { Game.OcrFields.Latency.Name, Game.OcrFields.Latency },
@@ -81,8 +83,10 @@ namespace WarzoneHelper.Game
             // Unified player roster — consumes list/chat/killfeed events, emits PLAYER_* deltas.
             // yield return new PlayerRoster(cfg, ctx.Bus);
 
-            // Clipboard watcher — catches copied party codes the OCR can't read.
-            yield return new ClipboardPartyCodeMonitor(ctx.Bus, ctx.Proc);
+            #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+            // // Clipboard watcher — catches copied party codes the OCR can't read.
+            // yield return new ClipboardPartyCodeMonitor(ctx.Bus, ctx.Proc);
+            #endregion
 
             // Game auto-launcher & crash-restarter monitor
             yield return new GameLauncherMonitor(cfg, ctx.Bus, ctx.Proc);

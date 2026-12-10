@@ -10,7 +10,7 @@ let ALL_EVENTS = [
   'GAME_STATUS_CHANGED','MATCH_STARTED','MATCH_ENDED','SCENE_CHANGED','MODE_CHANGED',
   'DEPLOYED','HEALTH_CHANGED','PLAYER_DEAD','LOBBY_ID_CHANGED','CHAT_MESSAGE',
   'PARTY_LIST_CHANGED','MATCH_LIST_CHANGED','SPECTATING_PLAYER','PERF_STATS','KILLFEED_ENTRY',
-  'PARTY_CODE_CHANGED','PLAYER_INSPECTED','PLAYER_JOINED','PLAYER_LEFT','PLAYER_CHANGED',
+  /* PartyCode (disabled): 'PARTY_CODE_CHANGED', */ 'PLAYER_INSPECTED','PLAYER_JOINED','PLAYER_LEFT','PLAYER_CHANGED',
   'LOG_FILE_ADDED','LOG_FILE_REMOVED','LOG_LINE_ADDED',
 ];
 let EVENT_DOCS = {};   // name -> { description, fields:[{name,type,description}] } from the catalog
@@ -210,7 +210,9 @@ function summarize(name, d) {
   if (name === 'PARTY_LIST_CHANGED' || name === 'MATCH_LIST_CHANGED')
     return `${d.count} players: ` + (d.members||[]).map(m => `${m.name}${m.level?'('+m.level+')':''}`).join(', ');
   if (name === 'SPECTATING_PLAYER') return `👁 ${d.name}${d.id?'#'+d.id:''}`;
-  if (name === 'PARTY_CODE_CHANGED') return `party code ${d.code}`;
+  //#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+  // if (name === 'PARTY_CODE_CHANGED') return `party code ${d.code}`;
+  //#endregion
   if (name === 'PLAYER_INSPECTED') return `#${d.activisionId} ${d.platform||''} lvl ${d.level||'?'} ${d.rank||''} ${d.input||''}`;
   if (name === 'PERF_STATS') return [d.latencyMs!=null?`net ${d.latencyMs}ms`:'', d.gameLatencyMs!=null?`game ${d.gameLatencyMs}ms`:'', d.packetLossPct!=null?`loss ${d.packetLossPct}%`:'', d.fps!=null?`${d.fps}fps`:'', d.gpuTemp!=null?`gpu ${d.gpuTemp}°`:'', d.vramPct!=null?`vram ${d.vramPct}%`:''].filter(Boolean).join('  ');
   if (name === 'HEALTH_CHANGED') return `health ${Math.round((d.health||0)*100)}%`;

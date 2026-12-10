@@ -96,9 +96,11 @@ namespace WarzoneHelper.Game
             F("vramPct", "int", "VRAM usage %"),
             F("clock", "string", "wall clock HH:MM"));
 
-        public static readonly EventDef PartyCodeChanged = new EventDef(
-            EventNames.PartyCodeChanged, EventSource.ScreenCv, "The invite/party code changed (cached, not per-match).",
-            F("code", "string", "party code, e.g. LLJGJ"));
+        #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+        // public static readonly EventDef PartyCodeChanged = new EventDef(
+        //     EventNames.PartyCodeChanged, EventSource.ScreenCv, "The invite/party code changed (cached, not per-match).",
+        //     F("code", "string", "party code, e.g. LLJGJ"));
+        #endregion
 
         public static readonly EventDef GameVersionChanged = new EventDef(
             EventNames.GameVersionChanged, EventSource.ScreenCv,

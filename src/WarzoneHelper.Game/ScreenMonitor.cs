@@ -86,7 +86,9 @@ namespace WarzoneHelper.Game
         private readonly StableValue<string> _party = new StableValue<string>(2);
         private string _lastSpectateKey;
         private DateTime _lastPerfEmit = DateTime.MinValue;
-        private string _lastPartyCode;
+        #region PartyCode (disabled; uncomment to re-enable)
+        // private string _lastPartyCode;
+        #endregion
         private string _lastInspectId;
         private string _lastGameVersion;
 
@@ -440,12 +442,14 @@ namespace WarzoneHelper.Game
                 }
             }
 
-            // Party code (cached; persists until it changes, not per match).
-            if (!string.IsNullOrEmpty(s.PartyCode) && s.PartyCode != _lastPartyCode)
-            {
-                _lastPartyCode = s.PartyCode;
-                WarzoneEvents.PartyCodeChanged.Emit(_bus, e => e.With("code", s.PartyCode));
-            }
+            #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+            // // Party code (cached; persists until it changes, not per match).
+            // if (!string.IsNullOrEmpty(s.PartyCode) && s.PartyCode != _lastPartyCode)
+            // {
+            //     _lastPartyCode = s.PartyCode;
+            //     WarzoneEvents.PartyCodeChanged.Emit(_bus, e => e.With("code", s.PartyCode));
+            // }
+            #endregion
 
             // Build/version watermark (confidence-gated): a change in ANY part means the game updated.
             if (!string.IsNullOrEmpty(s.GameVersion) && s.GameVersion != _lastGameVersion)

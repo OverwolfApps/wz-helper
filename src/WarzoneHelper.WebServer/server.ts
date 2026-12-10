@@ -429,9 +429,11 @@ function connectToAgent() {
                         if (d.gpuTemp !== undefined)
                             globalState.telemetry.gpuTemp = d.gpuTemp;
                         break;
-                    case 'PARTY_CODE_CHANGED':
-                        if (d.code) globalState.party.code = d.code;
-                        break;
+                    //#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+                    // case 'PARTY_CODE_CHANGED':
+                    //     if (d.code) globalState.party.code = d.code;
+                    //     break;
+                    //#endregion
                     case 'SPECTATING_PLAYER':
                         if (d.name) {
                             globalState.spectating.name = d.name;

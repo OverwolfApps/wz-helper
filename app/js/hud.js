@@ -43,11 +43,14 @@ let resizeTimer = null;
 
 // Hide every field until it has a value; party code persists across matches.
 Object.values(els).forEach((el) => { if (el) el.closest('.f').style.display = 'none'; });
-// Party codes are exactly 5 uppercase alphanumerics; drop any stale/invalid cached value.
-const PARTY_CODE_RE = /^[A-Z0-9]{5}$/;
-const savedParty = localStorage.getItem('wzh_partycode');
-if (savedParty && PARTY_CODE_RE.test(savedParty)) setField(els.party, savedParty);
-else localStorage.removeItem('wzh_partycode');
+//#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+// // Party codes are exactly 5 uppercase alphanumerics; drop any stale/invalid cached value.
+// const PARTY_CODE_RE = /^[A-Z0-9]{5}$/;
+// const savedParty = localStorage.getItem('wzh_partycode');
+// if (savedParty && PARTY_CODE_RE.test(savedParty)) setField(els.party, savedParty);
+// else localStorage.removeItem('wzh_partycode');
+//#endregion
+try { localStorage.removeItem('wzh_partycode'); } catch {} // drop the stale cached code
 
 function setField(el, text, cls) {
   if (!el) return;
@@ -163,9 +166,11 @@ function update(name, d) {
       break;
     }
     case 'LOBBY_ID_CHANGED': setField(els.lobby, d.lobbyId); break;
-    case 'PARTY_CODE_CHANGED':
-      if (d.code && PARTY_CODE_RE.test(d.code)) { setField(els.party, d.code); localStorage.setItem('wzh_partycode', d.code); }
-      break;
+    //#region PartyCode (disabled; uncomment to re-enable)
+    // case 'PARTY_CODE_CHANGED':
+    //   if (d.code && PARTY_CODE_RE.test(d.code)) { setField(els.party, d.code); localStorage.setItem('wzh_partycode', d.code); }
+    //   break;
+    //#endregion
     case 'GAME_STATUS_CHANGED':
       if (d.ok === true || d.change === 'all_ok') setField(els.status, 'OK', 'ok');
       else if (d.activeIssues != null && d.change === 'summary') setField(els.status, `${d.activeIssues} issue${d.activeIssues===1?'':'s'}`, 'warn');

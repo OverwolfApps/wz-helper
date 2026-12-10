@@ -115,8 +115,10 @@ function notificationFor(name, d) {
       if (d.phase === 'started') return { type: 'success', title: 'Match started', message: '' };
       if (d.phase === 'ended')   return { type: 'info', title: 'Match ended', message: '' };
       return null;
-    case 'PARTY_CODE_CHANGED':
-      return d.code ? { type: 'info', title: 'Party code', message: d.code } : null;
+    //#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+    // case 'PARTY_CODE_CHANGED':
+    //   return d.code ? { type: 'info', title: 'Party code', message: d.code } : null;
+    //#endregion
     case 'GAME_STATUS_CHANGED':
       if (d.change === 'summary' && d.ok === false)
         return { type: 'warning', title: 'Call of Duty status', message: `${d.activeIssues} active issue${d.activeIssues === 1 ? '' : 's'}` };
@@ -260,14 +262,16 @@ const WZH_SCHEMA = [
     category: "Alerts",
     default: 60234
   },
-  {
-    key: "wzh_partycode",
-    label: "Squad Party Code",
-    description: "Your active Warzone lobby/party code.",
-    type: "text",
-    category: "Gameplay",
-    default: ""
-  },
+  //#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+  // {
+  //   key: "wzh_partycode",
+  //   label: "Squad Party Code",
+  //   description: "Your active Warzone lobby/party code.",
+  //   type: "text",
+  //   category: "Gameplay",
+  //   default: ""
+  // },
+  //#endregion
   {
     key: "autoLaunch",
     label: "Start with Overwolf",
@@ -327,13 +331,15 @@ function applySettingsUpdate(vals) {
   const oldOpacity = state.centralSettings ? state.centralSettings.wzh_opacity : 90;
   const newOpacity = parseInt(vals.wzh_opacity, 10) || 90;
 
-  const oldCode = state.centralSettings ? state.centralSettings.wzh_partycode : "";
-  const newCode = vals.wzh_partycode || "";
+  //#region PartyCode (disabled; uncomment to re-enable, plus the wzh_partycode line and block below)
+  // const oldCode = state.centralSettings ? state.centralSettings.wzh_partycode : "";
+  // const newCode = vals.wzh_partycode || "";
+  //#endregion
 
   state.centralSettings = {
     wzh_opacity: newOpacity,
     notifyPort: parseInt(vals.wzh_notify_port || vals.notifyPort, 10) || 60234,
-    wzh_partycode: newCode,
+    // wzh_partycode: newCode,   // PartyCode (disabled)
     autoLaunch: vals.autoLaunch !== false,
     closeOnGameExit: vals.closeOnGameExit === true
   };
@@ -346,11 +352,13 @@ function applySettingsUpdate(vals) {
     }
   }
 
-  // If party code changed, tell hud
-  if (newCode !== oldCode) {
-    localStorage.setItem('wzh_partycode', newCode);
-    overwolf.windows.sendMessage('hud', 'set-partycode', { v: newCode }, () => {});
-  }
+  //#region PartyCode (disabled; uncomment to re-enable)
+  // // If party code changed, tell hud
+  // if (newCode !== oldCode) {
+  //   localStorage.setItem('wzh_partycode', newCode);
+  //   overwolf.windows.sendMessage('hud', 'set-partycode', { v: newCode }, () => {});
+  // }
+  //#endregion
 }
 
 overwolf.windows.onMessageReceived.addListener((msg) => {

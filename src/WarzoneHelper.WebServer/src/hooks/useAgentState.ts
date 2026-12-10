@@ -123,9 +123,11 @@ export function useAgentState() {
                                 if (evt.data.packetLossPct !== undefined) next.telemetry.packetLossPct = evt.data.packetLossPct;
                                 if (evt.data.gpuTemp !== undefined) next.telemetry.gpuTemp = evt.data.gpuTemp;
                                 break;
-                            case 'PARTY_CODE_CHANGED':
-                                if (evt.data.code) next.party.code = evt.data.code;
-                                break;
+                            //#region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+                            // case 'PARTY_CODE_CHANGED':
+                            //     if (evt.data.code) next.party.code = evt.data.code;
+                            //     break;
+                            //#endregion
                             case 'SPECTATING_PLAYER':
                                 if (evt.data.name) {
                                     next.spectating.name = evt.data.name;

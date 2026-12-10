@@ -251,9 +251,11 @@ namespace WarzoneHelper.Game
         public Region TopBar { get; set; } = new Region("topleft", 0.06, 0.0, 0.70, 0.032);
         // Killfeed + event log, left-middle ("<killer> [icon] <victim>" and "<player> Disconnected").
         public Region Feed { get; set; } = new Region("left", 0.0, 0.015, 0.18, 0.17);
-        // "YOUR PARTY CODE" value (big centered code, e.g. 6V4DK) on the party-code menu. Tight box
-        // over just the code — tune with the region editor (use the OCR dump to confirm it reads it).
-        public Region PartyCode { get; set; } = new Region("center", 0.0, -0.10, 0.14, 0.06);
+        #region PartyCode (disabled: party codes no longer exist in the game; uncomment to re-enable)
+        // // "YOUR PARTY CODE" value (big centered code, e.g. 6V4DK) on the party-code menu. Tight box
+        // // over just the code — tune with the region editor (use the OCR dump to confirm it reads it).
+        // public Region PartyCode { get; set; } = new Region("center", 0.0, -0.10, 0.14, 0.06);
+        #endregion
         // Inspect-player detail panel (right side): name#id, platform, level, rank, input.
         public Region Inspect { get; set; } = new Region("topright", 0.02, 0.10, 0.32, 0.76);
         // Lobby top-center search/queue status.
