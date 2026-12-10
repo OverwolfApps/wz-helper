@@ -197,7 +197,9 @@ namespace WarzoneHelper.Game
             var bus = _cfg.SoundMuteBus;
             using (var vm = Voicemeeter.Connect(_cfg.VoicemeeterRemoteDll))
             {
-                vm.Run($"{bus}.Mute=1;");
+                // Remember whether it was already muted, so a mic you muted yourself stays muted.
+                var wasMuted = vm.Get($"{bus}.Mute") >= 0.5f;
+                if (!wasMuted) { vm.Run($"{bus}.Mute=1;"); Voicemeeter.PendingUnmute = bus; }
                 try
                 {
                     // The key (push-to-talk) is pressed SoundKeyLeadMs before the sound starts and
@@ -214,7 +216,10 @@ namespace WarzoneHelper.Game
                     }
                     finally { Keyboard.Up(key); }
                 }
-                finally { vm.Run($"{bus}.Mute=0;"); }
+                finally
+                {
+                    if (!wasMuted) { vm.Run($"{bus}.Mute=0;"); Voicemeeter.PendingUnmute = null; }
+                }
             }
         }
 
@@ -236,12 +241,33 @@ namespace WarzoneHelper.Game
             [DllImport("VoicemeeterRemote64.dll", EntryPoint = "VBVMR_SetParametersW", CharSet = CharSet.Unicode)]
             private static extern int SetParametersW(string script);
 
+            [DllImport("VoicemeeterRemote64.dll", EntryPoint = "VBVMR_GetParameterFloat", CharSet = CharSet.Ansi)]
+            private static extern int GetParameterFloat(string name, out float value);
+
             private static bool _loaded;
+
+            /// <summary>Strip/bus this helper muted and hasn't unmuted yet; unmuted on exit if the
+            /// helper closes mid-cue.</summary>
+            public static volatile string PendingUnmute;
+
+            public float Get(string name)
+            {
+                IsParametersDirty();
+                var rc = GetParameterFloat(name, out var v);
+                if (rc != 0) throw new InvalidOperationException($"Voicemeeter can't read {name} ({rc}).");
+                return v;
+            }
 
             public static Voicemeeter Connect(string dllPath)
             {
                 if (!_loaded)
                 {
+                    AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+                    {
+                        var b = PendingUnmute;
+                        if (b == null) return;
+                        try { using (var vm = Connect(dllPath)) vm.Run($"{b}.Mute=0;"); } catch { }
+                    };
                     // Load from the install folder first so the DllImports above bind to it.
                     if (LoadLibrary(Environment.ExpandEnvironmentVariables(dllPath)) == IntPtr.Zero)
                         throw new InvalidOperationException($"Cannot load {dllPath} (error {Marshal.GetLastWin32Error()}).");
@@ -318,24 +344,26 @@ namespace WarzoneHelper.Game
             }
         }
 
-        /// <summary>Reads an audio file's length via the Windows MCI player (handles mp3/wav).</summary>
+        /// <summary>Reads an audio file's length with NAudio (mp3, wav, aiff; other formats through
+        /// Media Foundation). 0 when it can't be read; the caller then uses the fallback wait.</summary>
         private static class SoundDuration
         {
-            [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
-            private static extern int mciSendString(string command, StringBuilder ret, int retLen, IntPtr callback);
-
             public static int Milliseconds(string file)
             {
-                const string alias = "wzsoundcuelen";
                 try
                 {
-                    if (mciSendString($"open \"{file}\" type mpegvideo alias {alias}", null, 0, IntPtr.Zero) != 0) return 0;
-                    var sb = new StringBuilder(32);
-                    mciSendString($"set {alias} time format milliseconds", null, 0, IntPtr.Zero);
-                    mciSendString($"status {alias} length", sb, sb.Capacity, IntPtr.Zero);
-                    return int.TryParse(sb.ToString(), out var ms) ? ms : 0;
+                    using (var reader = new NAudio.Wave.AudioFileReader(file))
+                        return (int)reader.TotalTime.TotalMilliseconds;
                 }
-                finally { mciSendString($"close {alias}", null, 0, IntPtr.Zero); }
+                catch
+                {
+                    try
+                    {
+                        using (var reader = new NAudio.Wave.MediaFoundationReader(file))
+                            return (int)reader.TotalTime.TotalMilliseconds;
+                    }
+                    catch { return 0; }
+                }
             }
         }
     }
