@@ -219,7 +219,7 @@ namespace WarzoneHelper.Game
 
         private string ReadEndBanner(Bitmap frame)
         {
-            var rect = ToRect(frame, _regions.EndBanner, false);
+            var rect = ToRect(frame, _regions.EndBanner);
             if (rect.Width < MinOcrPx || rect.Height < MinOcrPx) return null;
             if (_excluded != null)
                 foreach (var ex in _excluded)
@@ -290,63 +290,15 @@ namespace WarzoneHelper.Game
             return ratio > 0.70;
         }
 
-        /// <summary>Resolve an anchored Region to a pixel rectangle within the frame.</summary>
-        private static Rectangle ToRect(Bitmap b, Region r, bool safeArea = true)
-        {
-            int fw = b.Width, fh = b.Height;
-            double aspect = (double)fw / fh;
-            double targetAspect = 16.0 / 9.0;
-            
-            int virtualWidth = fw;
-            int virtualHeight = fh;
-            int xOffset = 0;
-            int yOffset = 0;
-
-            if (safeArea)
-            {
-                if (aspect > targetAspect)
-                {
-                    virtualWidth = (int)(fh * targetAspect);
-                    xOffset = (fw - virtualWidth) / 2;
-                }
-                else if (aspect < targetAspect)
-                {
-                    virtualHeight = (int)(fw / targetAspect);
-                    yOffset = (fh - virtualHeight) / 2;
-                }
-            }
-
-            int w = (int)(r.W * virtualWidth);
-            int h = (int)(r.H * virtualHeight);
-            var a = (r.Anchor ?? "topleft").ToLowerInvariant();
-
-            int x;
-            if (a.Contains("right")) 
-                x = fw - xOffset - (int)(r.X * virtualWidth) - w;
-            else if (a.Contains("left")) 
-                x = xOffset + (int)(r.X * virtualWidth);
-            else 
-                x = xOffset + (virtualWidth - w) / 2 + (int)(r.X * virtualWidth);
-
-            int y;
-            if (a.Contains("bottom")) 
-                y = fh - yOffset - (int)(r.Y * virtualHeight) - h;
-            else if (a.Contains("top")) 
-                y = yOffset + (int)(r.Y * virtualHeight);
-            else 
-                y = yOffset + (virtualHeight - h) / 2 + (int)(r.Y * virtualHeight);
-
-            x = ScreenOps.Clamp(x, 0, fw - 1); y = ScreenOps.Clamp(y, 0, fh - 1);
-            w = ScreenOps.Clamp(w, 1, fw - x); h = ScreenOps.Clamp(h, 1, fh - y);
-            return new Rectangle(x, y, w, h);
-        }
+        /// <summary>Pixel rectangle of one of the configured regions within the frame.</summary>
+        private Rectangle ToRect(Bitmap b, Region r) =>
+            r.ToRect(b.Width, b.Height, _regions.UsesSafeArea(r));
 
         /// <summary>Crop + OCR a region. Skips tiny crops, and upscales short ones (thin HUD strips
         /// like the perf overlay / lobby id) since Tesseract reads small text poorly.</summary>
         private string ReadRegion(Bitmap frame, Region region, string whitelist, bool singleLine)
         {
-            bool safeArea = (region != _regions.TopBar && region != _regions.Version && region != _regions.LobbyId);
-            var rect = ToRect(frame, region, safeArea);
+            var rect = ToRect(frame, region);
             if (rect.Width < MinOcrPx || rect.Height < MinOcrPx) return null;
             // Skip regions our own overlay windows are covering, so we never OCR ourselves.
             if (_excluded != null)
@@ -376,12 +328,12 @@ namespace WarzoneHelper.Game
         //     ScreenOps.RowRatio(b, ToRect(b, region), c => ScreenOps.Luminance(c) > 90);
 
         /// <summary>Detects a predominantly red banner (death / damage indicator).</summary>
-        private static bool DetectReddishBanner(Bitmap b, Region region, double minRatio) =>
-            ScreenOps.PixelRatio(b, ToRect(b, region, true),
+        private bool DetectReddishBanner(Bitmap b, Region region, double minRatio) =>
+            ScreenOps.PixelRatio(b, ToRect(b, region),
                 c => c.R > 110 && c.R > c.G * 1.6 && c.R > c.B * 1.6, step: 2) >= minRatio;
 
         /// <summary>Detects a bright/high-contrast prompt banner (deploy / parachute prompt).</summary>
-        private static bool DetectBrightBanner(Bitmap b, Region region, double minRatio) =>
-            ScreenOps.PixelRatio(b, ToRect(b, region, true), c => ScreenOps.Luminance(c) > 190, step: 3) >= minRatio;
+        private bool DetectBrightBanner(Bitmap b, Region region, double minRatio) =>
+            ScreenOps.PixelRatio(b, ToRect(b, region), c => ScreenOps.Luminance(c) > 190, step: 3) >= minRatio;
     }
 }

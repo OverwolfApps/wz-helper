@@ -39,18 +39,24 @@
   <aside>
     <div class="hint">Paste the <b>"Regions"</b> object from settings.jsonc, click “Load regions”. Adjust boxes, then “Export” and paste back.</div>
     <textarea id="json">{
-  "TopBar":      { "Anchor":"topleft",    "X":0.06, "Y":0.0,  "W":0.70, "H":0.032 },
-  "LobbyId":     { "Anchor":"bottomleft", "X":0.0,  "Y":0.004,"W":0.11, "H":0.024 },
-  "Chat":        { "Anchor":"topright",   "X":0.0,  "Y":0.14, "W":0.23, "H":0.28 },
-  "Party":       { "Anchor":"topright",   "X":0.13, "Y":0.12, "W":0.21, "H":0.36 },
-  "InGameSquad": { "Anchor":"bottomleft", "X":0.0,  "Y":0.025,"W":0.13, "H":0.285 },
-  "Feed":        { "Anchor":"left",       "X":0.0,  "Y":0.015,"W":0.18, "H":0.17 },
-  "Spectating":  { "Anchor":"bottom",     "X":0.0,  "Y":0.17, "W":0.26, "H":0.10 },
-  "Health":      { "Anchor":"bottom",     "X":0.0,  "Y":0.08, "W":0.16, "H":0.02 },
-  "DeployBanner":{ "Anchor":"top",        "X":0.0,  "Y":0.08, "W":0.16, "H":0.18 },
-  "DeathBanner": { "Anchor":"top",        "X":0.0,  "Y":0.10, "W":0.40, "H":0.14 },
-  "PartyCode":   { "Anchor":"center",     "X":0.0,  "Y":-0.1325,"W":0.12,"H":0.075 },
-  "Inspect":     { "Anchor":"topright",   "X":0.02, "Y":0.10, "W":0.32, "H":0.76 }
+  "DeployBanner":      { "Anchor":"top",         "X":0.0,  "Y":0.08,  "W":0.16, "H":0.18 },
+  "DeathBanner":       { "Anchor":"top",         "X":0.0,  "Y":0.10,  "W":0.40, "H":0.14 },
+  "Health":            { "Anchor":"bottom",      "X":0.0,  "Y":0.08,  "W":0.16, "H":0.02 },
+  "LobbyId":           { "Anchor":"bottomleft",  "X":0.0,  "Y":0.004, "W":0.11, "H":0.024 },
+  "Version":           { "Anchor":"bottomright", "X":0.0,  "Y":0.006, "W":0.26, "H":0.02 },
+  "Chat":              { "Anchor":"topright",    "X":0.0,  "Y":0.14,  "W":0.23, "H":0.28 },
+  "Party":             { "Anchor":"topright",    "X":0.13, "Y":0.12,  "W":0.21, "H":0.36 },
+  "InGameSquad":       { "Anchor":"bottomleft",  "X":0.0,  "Y":0.025, "W":0.13, "H":0.285 },
+  "Spectating":        { "Anchor":"bottom",      "X":0.0,  "Y":0.17,  "W":0.26, "H":0.10 },
+  "TopBar":            { "Anchor":"topleft",     "X":0.06, "Y":0.0,   "W":0.70, "H":0.032 },
+  "Feed":              { "Anchor":"left",        "X":0.0,  "Y":0.015, "W":0.18, "H":0.17 },
+  "PartyCode":         { "Anchor":"center",      "X":0.0,  "Y":-0.10, "W":0.14, "H":0.06 },
+  "Inspect":           { "Anchor":"topright",    "X":0.02, "Y":0.10,  "W":0.32, "H":0.76 },
+  "LobbySearchTop":    { "Anchor":"top",         "X":0.0,  "Y":0.0,   "W":0.35, "H":0.035 },
+  "LobbySearchBottom": { "Anchor":"bottomleft",  "X":0.04, "Y":0.15,  "W":0.16, "H":0.06 },
+  "LobbyGameMode":     { "Anchor":"bottomleft",  "X":0.04, "Y":0.30,  "W":0.16, "H":0.04 },
+  "LobbyMapName":      { "Anchor":"bottomleft",  "X":0.04, "Y":0.24,  "W":0.16, "H":0.06 },
+  "EndBanner":         { "Anchor":"center",      "X":0.0,  "Y":0.025, "W":0.66, "H":0.32 }
 }</textarea>
     <div class="hint">Selected region anchor: <select id="anchor" disabled></select></div>
     <div class="hint">Output (copy back into settings.jsonc → "Regions"):</div>
@@ -76,21 +82,56 @@ const anchorSel = document.getElementById('anchor');
 ANCHORS.forEach(a => { const o = document.createElement('option'); o.value = o.textContent = a; anchorSel.appendChild(o); });
 anchorSel.onchange = () => { if (sel) { regions[sel].Anchor = anchorSel.value; layout(); exportJson(); } };
 
-// region {anchor,x,y,w,h} -> pixel rect in image space
-function toRect(r) {
-  const w = r.W * cw, h = r.H * ch, a = (r.Anchor||'topleft').toLowerCase();
-  let x = a.includes('right') ? cw - r.X*cw - w : a.includes('left') ? r.X*cw : (cw-w)/2 + r.X*cw;
-  let y = a.includes('bottom') ? ch - r.Y*ch - h : a.includes('top') ? r.Y*ch : (ch-h)/2 + r.Y*ch;
+// ---- Port of Region.ToRect / Region.SetFromRect / ScreenRegions.FullFrameRegions ----
+// (src/WarzoneHelper.Game/WarzoneConfig.cs). Keep the two in step: the analyzer crops with the C#
+// version, so any difference here shows a box where nothing is read.
+const SAFE_ASPECT = 16 / 9;
+// Regions measured against the whole frame; all others use the centred 16:9 safe area.
+const FULL_FRAME_REGIONS = ['TopBar', 'Version', 'LobbyId', 'EndBanner'];
+const usesSafeArea = (name) => !FULL_FRAME_REGIONS.includes(name);
+const int = Math.trunc;   // C# (int) cast
+const clamp = (v, lo, hi) => v < lo ? lo : (v > hi ? hi : v);
+
+// The area the fractions refer to: the whole frame, or its centred 16:9 part.
+function area(safeArea) {
+  let w = cw, h = ch, x = 0, y = 0;
+  if (safeArea) {
+    const aspect = cw / ch;
+    if (aspect > SAFE_ASPECT) { w = int(ch * SAFE_ASPECT); x = int((cw - w) / 2); }
+    else if (aspect < SAFE_ASPECT) { h = int(cw / SAFE_ASPECT); y = int((ch - h) / 2); }
+  }
   return { x, y, w, h };
 }
-// pixel rect -> {x,y} offsets for the region's anchor
-function fromRect(a, px, py, pw, ph) {
-  a = (a||'topleft').toLowerCase();
-  const W = pw/cw, H = ph/ch;
-  let X = a.includes('right') ? (cw - px - pw)/cw : a.includes('left') ? px/cw : (px - (cw-pw)/2)/cw;
-  let Y = a.includes('bottom') ? (ch - py - ph)/ch : a.includes('top') ? py/ch : (py - (ch-ph)/2)/ch;
-  return { X:+X.toFixed(4), Y:+Y.toFixed(4), W:+W.toFixed(4), H:+H.toFixed(4) };
+// region {Anchor,X,Y,W,H} -> pixel rect in image space
+function toRect(r, name) {
+  const ar = area(usesSafeArea(name)), a = (r.Anchor||'topleft').toLowerCase();
+  let w = int(r.W * ar.w), h = int(r.H * ar.h), x, y;
+  if (a.includes('right')) x = cw - ar.x - int(r.X * ar.w) - w;
+  else if (a.includes('left')) x = ar.x + int(r.X * ar.w);
+  else x = ar.x + int((ar.w - w) / 2) + int(r.X * ar.w);
+  if (a.includes('bottom')) y = ch - ar.y - int(r.Y * ar.h) - h;
+  else if (a.includes('top')) y = ar.y + int(r.Y * ar.h);
+  else y = ar.y + int((ar.h - h) / 2) + int(r.Y * ar.h);
+  x = clamp(x, 0, cw - 1); y = clamp(y, 0, ch - 1);
+  w = clamp(w, 1, cw - x); h = clamp(h, 1, ch - y);
+  return { x, y, w, h };
 }
+// pixel rect -> {X,Y,W,H} for the region's anchor
+function fromRect(anchor, name, px, py, pw, ph) {
+  const ar = area(usesSafeArea(name)), a = (anchor||'topleft').toLowerCase();
+  const W = +(pw / ar.w).toFixed(4), H = +(ph / ar.h).toFixed(4);
+  // pixel size toRect will compute from the stored fractions
+  const w = int(W * ar.w), h = int(H * ar.h);
+  let X, Y;
+  if (a.includes('right')) X = (cw - ar.x - px - w) / ar.w;
+  else if (a.includes('left')) X = (px - ar.x) / ar.w;
+  else X = (px - ar.x - int((ar.w - w) / 2)) / ar.w;
+  if (a.includes('bottom')) Y = (ch - ar.y - py - h) / ar.h;
+  else if (a.includes('top')) Y = (py - ar.y) / ar.h;
+  else Y = (py - ar.y - int((ar.h - h) / 2)) / ar.h;
+  return { X:+X.toFixed(4), Y:+Y.toFixed(4), W, H };
+}
+// ---- end of port ----
 
 function render() {
   Object.values(boxes).forEach(b => b.remove()); boxes = {};
@@ -106,7 +147,7 @@ function render() {
 function layout() {
   for (const name in regions) {
     const b = boxes[name]; if (!b) continue;
-    const r = toRect(regions[name]);
+    const r = toRect(regions[name], name);
     b.style.left = r.x+'px'; b.style.top = r.y+'px'; b.style.width = r.w+'px'; b.style.height = r.h+'px';
   }
 }
@@ -133,7 +174,7 @@ function makeInteractive(name, el) {
   function up() {
     document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
     const px = parseFloat(el.style.left), py = parseFloat(el.style.top), pw = el.offsetWidth, ph = el.offsetHeight;
-    Object.assign(regions[name], fromRect(regions[name].Anchor, px, py, pw, ph));
+    Object.assign(regions[name], fromRect(regions[name].Anchor, name, px, py, pw, ph));
     exportJson();
   }
 }

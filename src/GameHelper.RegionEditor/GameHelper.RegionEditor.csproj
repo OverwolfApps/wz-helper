@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Region.ToRect returns a System.Drawing.Rectangle. -->
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GameHelper.Core\GameHelper.Core.csproj" />
     <ProjectReference Include="..\WarzoneHelper.Game\WarzoneHelper.Game.csproj" />
   </ItemGroup>

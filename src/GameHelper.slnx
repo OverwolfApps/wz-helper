@@ -1,5 +1,8 @@
 <Solution>
   <Project Path="GameHelper.Core/GameHelper.Core.csproj" />
+  <Project Path="GameHelper.Tests/GameHelper.Tests.csproj">
+    <Platform Project="x64" />
+  </Project>
   <Project Path="WarzoneHelper.Game/WarzoneHelper.Game.csproj" />
   <Project Path="GameHelper.Console/GameHelper.Console.csproj" />
   <Project Path="GameHelper.Plugin/GameHelper.Plugin.csproj" />

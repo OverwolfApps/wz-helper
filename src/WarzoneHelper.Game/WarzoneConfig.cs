@@ -136,6 +136,74 @@ namespace WarzoneHelper.Game
         public Region() { }
         public Region(string anchor, double x, double y, double w, double h)
         { Anchor = anchor; X = x; Y = y; W = w; H = h; }
+
+        private const double SafeAspect = 16.0 / 9.0;
+
+        /// <summary>
+        /// The area the fractions refer to: the whole frame, or (<paramref name="safeArea"/>) the centred
+        /// 16:9 part of it, which is where the game keeps its HUD on wider or taller screens.
+        /// </summary>
+        private static System.Drawing.Rectangle Area(int frameWidth, int frameHeight, bool safeArea)
+        {
+            int w = frameWidth, h = frameHeight, x = 0, y = 0;
+            if (safeArea)
+            {
+                double aspect = (double)frameWidth / frameHeight;
+                if (aspect > SafeAspect) { w = (int)(frameHeight * SafeAspect); x = (frameWidth - w) / 2; }
+                else if (aspect < SafeAspect) { h = (int)(frameWidth / SafeAspect); y = (frameHeight - h) / 2; }
+            }
+            return new System.Drawing.Rectangle(x, y, w, h);
+        }
+
+        /// <summary>
+        /// Pixel rectangle of this region in a frame of the given size. The one place this is computed:
+        /// the analyzer crops with it and the region editors draw with it (tools/region-editor.html
+        /// carries a line-by-line port), so a box in an editor is exactly what gets read.
+        /// </summary>
+        public System.Drawing.Rectangle ToRect(int frameWidth, int frameHeight, bool safeArea)
+        {
+            var area = Area(frameWidth, frameHeight, safeArea);
+            int w = (int)(W * area.Width);
+            int h = (int)(H * area.Height);
+            var a = (Anchor ?? "topleft").ToLowerInvariant();
+
+            int x;
+            if (a.Contains("right")) x = frameWidth - area.X - (int)(X * area.Width) - w;
+            else if (a.Contains("left")) x = area.X + (int)(X * area.Width);
+            else x = area.X + (area.Width - w) / 2 + (int)(X * area.Width);
+
+            int y;
+            if (a.Contains("bottom")) y = frameHeight - area.Y - (int)(Y * area.Height) - h;
+            else if (a.Contains("top")) y = area.Y + (int)(Y * area.Height);
+            else y = area.Y + (area.Height - h) / 2 + (int)(Y * area.Height);
+
+            x = Clamp(x, 0, frameWidth - 1); y = Clamp(y, 0, frameHeight - 1);
+            w = Clamp(w, 1, frameWidth - x); h = Clamp(h, 1, frameHeight - y);
+            return new System.Drawing.Rectangle(x, y, w, h);
+        }
+
+        /// <summary>Inverse of <see cref="ToRect"/>: sets X/Y/W/H (rounded to 4 decimals) from a pixel
+        /// rectangle, keeping the anchor.</summary>
+        public void SetFromRect(double x, double y, double width, double height, int frameWidth, int frameHeight, bool safeArea)
+        {
+            var area = Area(frameWidth, frameHeight, safeArea);
+            double aw = area.Width, ah = area.Height;
+            var a = (Anchor ?? "topleft").ToLowerInvariant();
+            W = Round(width / aw);
+            H = Round(height / ah);
+            // The pixel size ToRect will compute from the stored fractions, with its integer maths,
+            // so the anchored offset puts the box back where it was drawn.
+            int w = (int)(W * area.Width), h = (int)(H * area.Height);
+            if (a.Contains("right")) X = Round((frameWidth - area.X - x - w) / aw);
+            else if (a.Contains("left")) X = Round((x - area.X) / aw);
+            else X = Round((x - area.X - (area.Width - w) / 2) / aw);
+            if (a.Contains("bottom")) Y = Round((frameHeight - area.Y - y - h) / ah);
+            else if (a.Contains("top")) Y = Round((y - area.Y) / ah);
+            else Y = Round((y - area.Y - (area.Height - h) / 2) / ah);
+        }
+
+        private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
+        private static double Round(double v) => System.Math.Round(v, 4);
     }
 
     // Defaults measured from 3440x1440 (21:9) reference frames in .references/Screenshots and
@@ -180,5 +248,20 @@ namespace WarzoneHelper.Game
         // End-of-match result banner (huge "VICTORY" / "DEFEAT"), center. Measured from 3440x1439
         // victory screens: text spans x 0.19-0.81, y 0.38-0.67.
         public Region EndBanner { get; set; } = new Region("center", 0.0, 0.025, 0.66, 0.32);
+
+        /// <summary>Names of the regions measured against the whole frame. All others are measured
+        /// against the centred 16:9 safe area (see <see cref="Region.ToRect"/>).
+        /// tools/region-editor.html carries the same list.</summary>
+        public static readonly string[] FullFrameRegions =
+            { nameof(TopBar), nameof(Version), nameof(LobbyId), nameof(EndBanner) };
+
+        /// <summary>Whether the named region is measured against the 16:9 safe area.</summary>
+        public static bool UsesSafeArea(string regionName) =>
+            System.Array.IndexOf(FullFrameRegions, regionName) < 0;
+
+        /// <summary>Whether <paramref name="region"/> (one of this object's regions) is measured
+        /// against the 16:9 safe area.</summary>
+        public bool UsesSafeArea(Region region) =>
+            region != TopBar && region != Version && region != LobbyId && region != EndBanner;
     }
 }

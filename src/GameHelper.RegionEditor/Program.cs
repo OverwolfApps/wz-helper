@@ -143,7 +143,7 @@ namespace GameHelper.RegionEditor
             {
                 var region = (Region)p.GetValue(_cfg.Regions);
                 if (region == null) continue;
-                var box = new Box(this, p.Name, region, Palette[i % Palette.Length]);
+                var box = new Box(this, p.Name, region, ScreenRegions.UsesSafeArea(p.Name), Palette[i % Palette.Length]);
                 _boxes.Add(box);
                 _canvas.Children.Add(box.Root);
                 i++;
@@ -151,12 +151,15 @@ namespace GameHelper.RegionEditor
             LayoutBoxes();
         }
 
-        internal double CW => _canvas.ActualWidth;
-        internal double CH => _canvas.ActualHeight;
+        // Regions are computed in physical pixels, like the analyzer does on a captured frame; WPF
+        // lays out in device-independent units, which differ from pixels when display scaling is on.
+        internal double PixelsPerUnit => VisualTreeHelper.GetDpi(this).DpiScaleX;
+        internal int FrameWidth => (int)Math.Round(_canvas.ActualWidth * PixelsPerUnit);
+        internal int FrameHeight => (int)Math.Round(_canvas.ActualHeight * PixelsPerUnit);
 
         internal void LayoutBoxes()
         {
-            foreach (var b in _boxes) b.Layout(CW, CH);
+            foreach (var b in _boxes) b.Layout();
         }
 
         internal void Select(Box box)
@@ -178,7 +181,8 @@ namespace GameHelper.RegionEditor
 
         void Save()
         {
-            try { _cfg.SaveJsonc(_configPath); SetStatus("saved → " + _configPath); }
+            // Only the "Regions" block is rewritten; the rest of the file (comments included) stays.
+            try { RegionSettings.Save(_configPath, _cfg.Regions); SetStatus("saved → " + _configPath); }
             catch (Exception ex) { SetStatus("save error: " + ex.Message); }
         }
     }
@@ -193,13 +197,15 @@ namespace GameHelper.RegionEditor
         readonly Thumb _move;
         readonly Thumb _resize;
 
+        readonly bool _safeArea;
+
         public string Name { get; }
         public Region Region { get; }
         public Grid Root { get; }
 
-        public Box(EditorWindow owner, string name, Region region, Color color)
+        public Box(EditorWindow owner, string name, Region region, bool safeArea, Color color)
         {
-            _owner = owner; Name = name; Region = region; _color = color;
+            _owner = owner; Name = name; Region = region; _safeArea = safeArea; _color = color;
 
             Root = new Grid();
 
@@ -249,12 +255,15 @@ namespace GameHelper.RegionEditor
             _border.Background = new SolidColorBrush(Color.FromArgb((byte)(sel ? 0x3a : 0x22), _color.R, _color.G, _color.B));
         }
 
-        public void Layout(double cw, double ch)
+        public void Layout()
         {
-            if (cw <= 0 || ch <= 0) return;
-            var r = ToRect(Region, cw, ch);
-            Canvas.SetLeft(Root, r.X); Canvas.SetTop(Root, r.Y);
-            Root.Width = Math.Max(6, r.Width); Root.Height = Math.Max(6, r.Height);
+            int fw = _owner.FrameWidth, fh = _owner.FrameHeight;
+            if (fw <= 0 || fh <= 0) return;
+            // The same function the analyzer crops with, so the box is what gets read.
+            var r = Region.ToRect(fw, fh, _safeArea);
+            double scale = _owner.PixelsPerUnit;
+            Canvas.SetLeft(Root, r.X / scale); Canvas.SetTop(Root, r.Y / scale);
+            Root.Width = Math.Max(6, r.Width / scale); Root.Height = Math.Max(6, r.Height / scale);
         }
 
         void OnMove(object sender, DragDeltaEventArgs e)
@@ -274,31 +283,13 @@ namespace GameHelper.RegionEditor
         // Push the pixel rect back into the region's normalized X/Y/W/H for its anchor.
         void Commit()
         {
-            double cw = _owner.CW, ch = _owner.CH;
-            if (cw <= 0 || ch <= 0) return;
-            FromRect(Region, Canvas.GetLeft(Root), Canvas.GetTop(Root), Root.Width, Root.Height, cw, ch);
+            int fw = _owner.FrameWidth, fh = _owner.FrameHeight;
+            if (fw <= 0 || fh <= 0) return;
+            double scale = _owner.PixelsPerUnit;
+            Region.SetFromRect(Canvas.GetLeft(Root) * scale, Canvas.GetTop(Root) * scale,
+                Root.Width * scale, Root.Height * scale, fw, fh, _safeArea);
             _owner.Select(this);
         }
-
-        // === identical anchor math to the analyzer / browser tool ===
-        static Rect ToRect(Region r, double cw, double ch)
-        {
-            double w = r.W * cw, h = r.H * ch;
-            string a = (r.Anchor ?? "topleft").ToLowerInvariant();
-            double x = a.Contains("right") ? cw - r.X * cw - w : a.Contains("left") ? r.X * cw : (cw - w) / 2 + r.X * cw;
-            double y = a.Contains("bottom") ? ch - r.Y * ch - h : a.Contains("top") ? r.Y * ch : (ch - h) / 2 + r.Y * ch;
-            return new Rect(x, y, w, h);
-        }
-
-        static void FromRect(Region r, double px, double py, double pw, double ph, double cw, double ch)
-        {
-            string a = (r.Anchor ?? "topleft").ToLowerInvariant();
-            r.W = Round(pw / cw); r.H = Round(ph / ch);
-            r.X = Round(a.Contains("right") ? (cw - px - pw) / cw : a.Contains("left") ? px / cw : (px - (cw - pw) / 2) / cw);
-            r.Y = Round(a.Contains("bottom") ? (ch - py - ph) / ch : a.Contains("top") ? py / ch : (py - (ch - ph) / 2) / ch);
-        }
-
-        static double Round(double v) => Math.Round(v, 4);
 
         static ControlTemplate TransparentThumbTemplate()
         {
