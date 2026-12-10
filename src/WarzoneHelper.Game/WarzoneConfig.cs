@@ -79,14 +79,16 @@ namespace WarzoneHelper.Game
         public int HangKillSeconds { get; set; } = 60;
 
         // --- Sound cues through Voicemeeter (see SoundCueMonitor) ---
-        /// <summary>Event name → sound file. An empty or missing entry disables that cue.</summary>
-        public System.Collections.Generic.Dictionary<string, string> SoundCues { get; set; } =
-            new System.Collections.Generic.Dictionary<string, string>
+        /// <summary>Event name → sound file, or a list of files of which a random one plays each time.
+        /// An empty or missing entry disables that cue.</summary>
+        [Newtonsoft.Json.JsonProperty(ItemConverterType = typeof(StringOrListConverter))]
+        public System.Collections.Generic.Dictionary<string, string[]> SoundCues { get; set; } =
+            new System.Collections.Generic.Dictionary<string, string[]>
             {
-                { SoundCueMonitor.MatchWonEvent, "" },
-                { SoundCueMonitor.MatchLostEvent, "" },
-                { SoundCueMonitor.DeathEvent, "" },
-                { SoundCueMonitor.KillEvent, "" },
+                { SoundCueMonitor.MatchWonEvent, new string[0] },
+                { SoundCueMonitor.MatchLostEvent, new string[0] },
+                { SoundCueMonitor.DeathEvent, new string[0] },
+                { SoundCueMonitor.KillEvent, new string[0] },
             };
         /// <summary>Voicemeeter strip/bus muted while a sound plays (Strip[0] = first input, Bus[0] = A1 output).</summary>
         public string SoundMuteBus { get; set; } = "Strip[0]";

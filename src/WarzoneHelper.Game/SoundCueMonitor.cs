@@ -80,8 +80,11 @@ namespace WarzoneHelper.Game
             _cfg.VoicemeeterRemoteDll = fresh.VoicemeeterRemoteDll;
             _cfg.SoundToggleKey = fresh.SoundToggleKey;
             var on = 0;
-            if (fresh.SoundCues != null) foreach (var kv in fresh.SoundCues) if (!string.IsNullOrWhiteSpace(kv.Value)) on++;
-            _bus.Log($"[sound] Reloaded sound settings from settings.jsonc ({on} cue(s) with a sound).");
+            int files = 0;
+            if (fresh.SoundCues != null)
+                foreach (var kv in fresh.SoundCues)
+                    if (kv.Value != null && kv.Value.Length > 0) { on++; files += kv.Value.Length; }
+            _bus.Log($"[sound] Reloaded sound settings from settings.jsonc ({on} cue(s), {files} sound file(s)).");
         }
 
         public void Stop()
@@ -136,12 +139,32 @@ namespace WarzoneHelper.Game
             });
         }
 
-        /// <summary>The configured sound for an event, or null when that cue is disabled.</summary>
+        private readonly Random _random = new Random();
+        private readonly Dictionary<string, string> _lastPicked = new Dictionary<string, string>();
+
+        /// <summary>A random one of the event's existing sound files (not the same as last time when there
+        /// are several), or null when that cue is disabled or none of its files exist.</summary>
         private string SoundFor(string eventName)
         {
             if (eventName == null || _cfg.SoundCues == null) return null;
-            if (!_cfg.SoundCues.TryGetValue(eventName, out var file) || string.IsNullOrWhiteSpace(file)) return null;
-            return Environment.ExpandEnvironmentVariables(file.Trim());
+            if (!_cfg.SoundCues.TryGetValue(eventName, out var files) || files == null) return null;
+            var existing = new List<string>();
+            foreach (var f in files)
+            {
+                if (string.IsNullOrWhiteSpace(f)) continue;
+                var path = Environment.ExpandEnvironmentVariables(f.Trim());
+                if (File.Exists(path)) existing.Add(path);
+                else _bus.Log($"[sound] {eventName}: file not found, skipped: {path}");
+            }
+            if (existing.Count == 0) return null;
+            lock (_lastPicked)
+            {
+                _lastPicked.TryGetValue(eventName, out var last);
+                if (existing.Count > 1 && last != null) existing.Remove(last);
+                var pick = existing[_random.Next(existing.Count)];
+                _lastPicked[eventName] = pick;
+                return pick;
+            }
         }
 
         /// <summary>Runs the whole sequence for one cue. Public so it can be triggered by hand for testing.</summary>
