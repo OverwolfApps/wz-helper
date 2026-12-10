@@ -266,7 +266,8 @@ namespace WarzoneHelper.Game
             if (FuzzySharp.Fuzz.Ratio(letters, "ENEMYVICTORY") >= 85) return "defeat";
             if (letters.Length > 9) return letters.Contains("ENEM") || letters.Contains("NEMY") ? "defeat" : null;
             if (FuzzySharp.Fuzz.Ratio(letters, "VICTORY") >= 85) return "victory";
-            if (FuzzySharp.Fuzz.Ratio(letters, "DEFEAT") >= 85) return "defeat";
+            // 6 letters: one wrong letter scores 83, so 80 tolerates one slip (VICTORY's 85 does too).
+            if (FuzzySharp.Fuzz.Ratio(letters, "DEFEAT") >= 80) return "defeat";
             return null;
         }
 

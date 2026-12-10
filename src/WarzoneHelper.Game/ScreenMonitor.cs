@@ -55,6 +55,10 @@ namespace WarzoneHelper.Game
         private bool _lastDead;
         private bool _lastDeploy;
         private WarzoneGameState _lastGameState = WarzoneGameState.UNKNOWN;
+        private WarzoneGameState _pendingState = WarzoneGameState.UNKNOWN;
+        private int _pendingCount;
+        private bool _deployedThisMatch;
+        private const int GameStateConfirmFrames = 3; // ~1.5 s at the 500 ms screen poll
 
         // Debounce transient banner flicker
         private string _endBannerCandidate;
@@ -160,7 +164,7 @@ namespace WarzoneHelper.Game
             var now = DateTime.UtcNow;
             if (inMatch)
             {
-                if (!_wasInMatch) _resultFiredThisMatch = false; // a new match started: re-arm
+                if (!_wasInMatch) { _resultFiredThisMatch = false; _deployedThisMatch = false; } // a new match started: re-arm
                 _lastInMatchUtc = now;
             }
             _wasInMatch = inMatch;
@@ -335,7 +339,13 @@ namespace WarzoneHelper.Game
             }
         }
 
-            if (state != _lastGameState)
+            // The classification is a per-frame guess (one bright frame = "match start"); only report
+            // a new state once it has been seen on GameStateConfirmFrames ticks in a row.
+            if (state == _lastGameState) { _pendingState = state; _pendingCount = 0; }
+            else if (state != _pendingState) { _pendingState = state; _pendingCount = 1; }
+            else _pendingCount++;
+
+            if (state != _lastGameState && _pendingCount >= GameStateConfirmFrames)
             {
                 var prev = _lastGameState;
                 _lastGameState = state;
@@ -370,8 +380,12 @@ namespace WarzoneHelper.Game
             // Deploy prompt
             if (s.DeployBannerVisible == true) _deployStreak++; else _deployStreak = 0;
             bool deploy = _deployStreak >= 2;
-            if (deploy && !_lastDeploy)
+            // The brightness test also fires on bright scenery; report the deploy once per match.
+            if (deploy && !_lastDeploy && !_deployedThisMatch)
+            {
+                _deployedThisMatch = true;
                 WarzoneEvents.Deployed.Emit(_bus);
+            }
             _lastDeploy = deploy;
 
             // Lobby ID — OCR flips a digit between frames (e.g. 59.. vs 55..), so only accept a value
