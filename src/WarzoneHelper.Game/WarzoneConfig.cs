@@ -83,7 +83,7 @@ namespace WarzoneHelper.Game
         public System.Collections.Generic.Dictionary<string, string> SoundCues { get; set; } =
             new System.Collections.Generic.Dictionary<string, string>
             {
-                { SoundCueMonitor.MatchWonEvent, @"D:\Audio\Sounds\_UNSORTED\GTA IV - 🗽.mp3" },
+                { SoundCueMonitor.MatchWonEvent, "" },
                 { SoundCueMonitor.MatchLostEvent, "" },
                 { SoundCueMonitor.DeathEvent, "" },
                 { SoundCueMonitor.KillEvent, "" },

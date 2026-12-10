@@ -4,7 +4,7 @@
   "meta": {
     "name": "Game Helper",
     "author": "Bluscream",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "minimum-overwolf-version": "0.200.0",
     "description": "Generic game companion: monitors a game's logs/cache, its process network connections (with local MaxMind geo + pings and game-server classification), a status API, and on-screen game state — dispatching structured events. Ships with a Call of Duty: Warzone profile.",
     "icon": "img/icon_256.png",
