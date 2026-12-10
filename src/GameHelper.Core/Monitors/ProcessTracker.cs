@@ -41,10 +41,26 @@ namespace GameHelper.Core.Monitors
 
         public void Start()
         {
+            // Fill the PID set synchronously so monitors started after this one see the real state.
+            // Only the cheap name lookup runs here; events (with the slow WMI/module info) come from Poll.
+            var initial = new HashSet<int>();
+            foreach (var name in _names)
+                foreach (var p in Process.GetProcessesByName(name)) { initial.Add(p.Id); p.Dispose(); }
+            _pids = initial;
             _timer = new Timer(_ => Poll(), null, 0, 2000);
         }
 
+        private int _polling;
+
         private void Poll()
+        {
+            // The WMI lookup can outlast the 2 s period; never run two polls at once.
+            if (Interlocked.Exchange(ref _polling, 1) != 0) return;
+            try { PollCore(); }
+            finally { Interlocked.Exchange(ref _polling, 0); }
+        }
+
+        private void PollCore()
         {
             try
             {

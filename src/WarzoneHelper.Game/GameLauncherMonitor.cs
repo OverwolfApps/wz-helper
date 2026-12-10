@@ -44,14 +44,36 @@ namespace WarzoneHelper.Game
                 _hangTimer = new Timer(_ => CheckHang(), null, 2000, 2000);
             }
 
-            // Check if game is running on startup. If not, auto-launch.
-            if (!_proc.IsRunning)
+            // Auto-launch runs in the background so it never delays the monitors started after this one.
+            // It waits a few seconds and re-checks, so a game that is still starting isn't launched twice.
+            if (_cfg.AutoLaunchGame)
             {
-                if (_cfg.AutoLaunchGame)
+                ThreadPool.QueueUserWorkItem(_ =>
                 {
+                    Thread.Sleep(5000);
+                    if (!_started || _proc.IsRunning) return;
                     _bus.Log("[launcher] Game is not running on startup. Triggering auto-launch...");
                     LaunchGame();
-                }
+                });
+            }
+        }
+
+        // Restart guard: at most MaxRestarts relaunches within RestartWindow, so a game that crashes on
+        // start isn't relaunched forever.
+        private const int MaxRestarts = 3;
+        private static readonly TimeSpan RestartWindow = TimeSpan.FromMinutes(10);
+        private readonly System.Collections.Generic.Queue<DateTime> _restarts = new System.Collections.Generic.Queue<DateTime>();
+        private volatile bool _killedForHang;
+
+        private bool AllowRestart()
+        {
+            lock (_restarts)
+            {
+                var now = DateTime.UtcNow;
+                while (_restarts.Count > 0 && now - _restarts.Peek() > RestartWindow) _restarts.Dequeue();
+                if (_restarts.Count >= MaxRestarts) return false;
+                _restarts.Enqueue(now);
+                return true;
             }
         }
 
@@ -75,7 +97,9 @@ namespace WarzoneHelper.Game
             {
                 if (evt.Data.TryGetValue("exitCodes", out var val) && val is int[] exitCodes)
                 {
-                    bool crashed = false;
+                    // -1 means the exit code couldn't be read (or we killed it); a hang-kill always counts.
+                    bool crashed = _killedForHang;
+                    _killedForHang = false;
                     foreach (int code in exitCodes)
                     {
                         if (code != 0 && code != -1)
@@ -88,6 +112,11 @@ namespace WarzoneHelper.Game
 
                     if (crashed && _cfg.AutoRestartOnCrash)
                     {
+                        if (!AllowRestart())
+                        {
+                            _bus.Log($"[launcher] Not relaunching: already restarted {MaxRestarts} times in {RestartWindow.TotalMinutes:0} minutes.");
+                            return;
+                        }
                         _bus.Log("[launcher] Auto-restart is enabled. Relaunching in 1 second...");
                         ThreadPool.QueueUserWorkItem(_ =>
                         {
@@ -140,13 +169,45 @@ namespace WarzoneHelper.Game
         }
 
         [DllImport("user32.dll")]
-        private static extern IntPtr GetDC(IntPtr hwnd);
+        private static extern IntPtr GetForegroundWindow();
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X; public int Y; }
 
         [DllImport("user32.dll")]
-        private static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
+        private static extern IntPtr WindowFromPoint(POINT p);
 
-        [DllImport("gdi32.dll")]
-        private static extern uint GetPixel(IntPtr hdc, int x, int y);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags); // 2 = GA_ROOT
+
+        /// <summary>Grabs the area once and returns the screen position of the first pixel in Battle.net's
+        /// active-Play blue (0,116,224 ± tolerance), sampled on a 5 px grid. Null if none.</summary>
+        private static Point? FindPlayBlue(int left, int top, int width, int height)
+        {
+            using (var bmp = new Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                    g.CopyFromScreen(left, top, 0, 0, new Size(width, height));
+                var data = bmp.LockBits(new Rectangle(0, 0, width, height),
+                    System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                try
+                {
+                    var row = new byte[data.Stride];
+                    for (int y = 0; y < height; y += 5)
+                    {
+                        Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, data.Stride);
+                        for (int x = 0; x < width; x += 5)
+                        {
+                            byte b = row[x * 4], g = row[x * 4 + 1], r = row[x * 4 + 2];
+                            if (r <= 15 && g >= 105 && g <= 135 && b >= 210 && b <= 240)
+                                return new Point(left + x, top + y);
+                        }
+                    }
+                }
+                finally { bmp.UnlockBits(data); }
+            }
+            return null;
+        }
 
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -249,10 +310,12 @@ namespace WarzoneHelper.Game
                     if (isHung)
                     {
                         _hangTicks++;
-                        _bus.Log($"[launcher] Game window {gameHwnd.ToInt64():X} is unresponsive. Hang count: {_hangTicks}/5");
-                        if (_hangTicks >= 5)
+                        var limit = Math.Max(5, _cfg.HangKillSeconds / 2); // checked every 2 s
+                        if (_hangTicks % 5 == 1) _bus.Log($"[launcher] Game window {gameHwnd.ToInt64():X} is unresponsive. Hang count: {_hangTicks}/{limit}");
+                        if (_hangTicks >= limit)
                         {
-                            _bus.Log("[launcher] Game window hung for 10 seconds. Auto-killing hung process to force restart...");
+                            _bus.Log($"[launcher] Game window hung for {limit * 2} seconds. Killing the hung process{(_cfg.AutoRestartOnCrash ? " and restarting it" : "")}...");
+                            _killedForHang = true;
                             foreach (int pid in pids)
                             {
                                 try
@@ -324,60 +387,28 @@ namespace WarzoneHelper.Game
                                 int startX = 30;
                                 int startY = h - 140;
 
-                                int foundRelativeX = -1;
-                                int foundRelativeY = -1;
+                                // The screen pixels only belong to Battle.net while it is in front; bring
+                                // it forward first and skip this round if that didn't work.
+                                SetForegroundWindow(hwnd);
+                                Thread.Sleep(200);
+                                if (GetForegroundWindow() != hwnd) { Thread.Sleep(1000); continue; }
 
-                                IntPtr hdc = GetDC(IntPtr.Zero);
-                                try
+                                var found = FindPlayBlue(rect.Left + startX, rect.Top + startY, scanWidth, scanHeight);
+                                if (found.HasValue)
                                 {
-                                    // Log a sample color in the middle of the scanned area
-                                    // int checkX = rect.Left + startX + 100;
-                                    // int checkY = rect.Top + startY + 50;
-                                    // uint samplePixel = GetPixel(hdc, checkX, checkY);
-                                    // byte sr = (byte)(samplePixel & 0x000000FF);
-                                    // byte sg = (byte)((samplePixel & 0x0000FF00) >> 8);
-                                    // byte sb = (byte)((samplePixel & 0x00FF0000) >> 16);
-                                    // _bus.Log($"[launcher] Sample pixel at screen coordinate ({checkX}, {checkY}): R={sr}, G={sg}, B={sb}");
-
-                                    for (int x = 0; x < scanWidth; x += 5)
+                                    // Offset by +135 horizontally to click the middle of the button, not its left edge.
+                                    int clickX = found.Value.X + 135;
+                                    int clickY = found.Value.Y;
+                                    if (WindowFromPoint(new POINT { X = clickX, Y = clickY }) is var under && GetAncestor(under, 2) != hwnd && under != hwnd)
                                     {
-                                        for (int y = 0; y < scanHeight; y += 5)
-                                        {
-                                            int absX = rect.Left + startX + x;
-                                            int absY = rect.Top + startY + y;
-                                            uint pixel = GetPixel(hdc, absX, absY);
-                                            byte r = (byte)(pixel & 0x000000FF);
-                                            byte g = (byte)((pixel & 0x0000FF00) >> 8);
-                                            byte b = (byte)((pixel & 0x00FF0000) >> 16);
-
-                                            // Check for bright active blue color (0, 116, 224) with tolerance
-                                            if (r >= 0 && r <= 15 && g >= 105 && g <= 135 && b >= 210 && b <= 240)
-                                            {
-                                                foundRelativeX = startX + x;
-                                                foundRelativeY = startY + y;
-                                                break;
-                                            }
-                                        }
-                                        if (foundRelativeX != -1) break;
+                                        _bus.Log("[launcher] Play button is covered by another window; not clicking.");
                                     }
-                                }
-                                finally
-                                {
-                                    ReleaseDC(IntPtr.Zero, hdc);
-                                }
-
-                                if (foundRelativeX != -1)
-                                {
-                                    // Convert relative coordinates to absolute screen coordinates for the click
-                                    // Offset by +135 horizontally to click in the middle of the button instead of the left edge
-                                    int clickX = rect.Left + foundRelativeX + 135;
-                                    int clickY = rect.Top + foundRelativeY;
-
-                                    _bus.Log($"[launcher] Found active blue Play button at relative {foundRelativeX}, {foundRelativeY} (clicking center screen: {clickX}, {clickY}). Activating window and clicking.");
-                                    SetForegroundWindow(hwnd);
-                                    Thread.Sleep(200); // Wait for activation
-                                    ClickAt(clickX, clickY);
-                                    return;
+                                    else
+                                    {
+                                        _bus.Log($"[launcher] Found active blue Play button; clicking at {clickX}, {clickY}.");
+                                        ClickAt(clickX, clickY);
+                                        return;
+                                    }
                                 }
                             }
                         }

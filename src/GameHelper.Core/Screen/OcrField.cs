@@ -31,7 +31,6 @@ namespace GameHelper.Core.Screen
 
         /// <summary>Maximum fuzzy similarity (0-100) allowed compared to the last matched value. Values >= this are ignored.</summary>
         public int? MaxSimilarity;
-        private string _lastMatchedValue;
 
         // --- Confidence (frequency voting; see FieldTracker) ---
         /// <summary>Times this value must be read (within the window, not necessarily consecutively)

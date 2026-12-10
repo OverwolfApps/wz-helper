@@ -73,7 +73,10 @@ namespace WarzoneHelper.Game
         public string GameInstallPath { get; set; } = @"G:\Games\Battle.net\Call of Duty";
         public bool AutoLaunchGame { get; set; } = true;
         public bool AutoRestartOnCrash { get; set; } = true;
-        public bool AutoKillOnHang { get; set; } = true;
+        /// <summary>Kill the game when its window stops responding for HangKillSeconds. Off by default:
+        /// long loads can look like a hang.</summary>
+        public bool AutoKillOnHang { get; set; } = false;
+        public int HangKillSeconds { get; set; } = 60;
 
         // --- Sound cues through Voicemeeter (see SoundCueMonitor) ---
         /// <summary>Event name → sound file. An empty or missing entry disables that cue.</summary>
