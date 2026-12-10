@@ -162,7 +162,7 @@ function render(entry) {
   if (!isEnabled(name)) row.style.display = 'none';
   row.innerHTML =
     `<div class="time">${new Date(at).toLocaleTimeString()}</div>` +
-    `<div class="name ${NAME_CLASS[name] || ''}">${name}</div>` +
+    `<div class="name ${NAME_CLASS[name] || ''}">${escapeHtml(name)}</div>` +
     `<div class="data">${summarize(name, data)}</div>`;
   logEl.prepend(row);
   pruneRetention(name);
@@ -174,8 +174,22 @@ function pruneRetention(name) {
   while (logEl.children.length > TOTAL_MAX) logEl.removeChild(logEl.lastChild);
 }
 
+// Event data contains text read from the game (chat, names) and from websocket clients; escape every
+// string before it goes into innerHTML. flagImg() output is the only markup and is added afterwards.
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function escapeData(v) {
+  if (typeof v === 'string') return escapeHtml(v);
+  if (Array.isArray(v)) return v.map(escapeData);
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = escapeData(v[k]); return o; }
+  return v;
+}
+
 function summarize(name, d) {
   if (!d) return '';
+  d = escapeData(d);
   if (name === 'HELPER_STARTED')
     return `🚀 agent online · v${d.version||'?'} · game: ${d.game||'?'} · ${d.eventCount||(d.events||[]).length} events`;
   if (name.startsWith('GAME_SERVER') || name.startsWith('SERVICE')) {

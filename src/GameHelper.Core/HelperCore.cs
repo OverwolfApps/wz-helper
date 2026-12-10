@@ -164,7 +164,16 @@ namespace GameHelper.Core
                 case "game_launched": mapped = EventNames.GameLaunched; break;
                 case "game_terminated": mapped = EventNames.GameTerminated; break;
                 case "info": mapped = EventNames.GepInfo; break;
-                default: mapped = name; break;
+                default:
+                    // Overwolf GEP names are lowercase (kill, death, ...). Anything else is refused so a
+                    // client can't inject the helper's own events (MATCH_WON, PLAYER_DEAD, ...).
+                    if (string.IsNullOrEmpty(name) || !System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z][a-z0-9_]{0,40}$"))
+                    {
+                        _bus.Log($"[gep] Ignored event with invalid name '{name}'.");
+                        return;
+                    }
+                    mapped = name;
+                    break;
             }
             _bus.Publish(mapped, EventSource.Gep, e => e.With("raw", data).With("gepName", name));
         }

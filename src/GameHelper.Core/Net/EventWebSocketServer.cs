@@ -96,8 +96,28 @@ namespace GameHelper.Core.Net
                     continue;
                 }
 
+                // Browsers always send Origin; refuse web pages so a random site can't read or inject
+                // events. Native clients send none; the Overwolf app and local tools are allowed.
+                var origin = ctx.Request.Headers["Origin"];
+                if (!IsAllowedOrigin(origin))
+                {
+                    _log?.Invoke($"[ws] refused connection from origin {origin}");
+                    ctx.Response.StatusCode = 403;
+                    ctx.Response.Close();
+                    continue;
+                }
+
                 _ = HandleClient(ctx, ct);
             }
+        }
+
+        internal static bool IsAllowedOrigin(string origin)
+        {
+            if (string.IsNullOrEmpty(origin) || origin == "null") return true;
+            if (origin.StartsWith("overwolf-extension://", StringComparison.OrdinalIgnoreCase)) return true;
+            return Uri.TryCreate(origin, UriKind.Absolute, out var u)
+                && (u.Scheme == "http" || u.Scheme == "https")
+                && (u.Host == "localhost" || u.Host == "127.0.0.1" || u.Host == "[::1]");
         }
 
         private async Task HandleClient(HttpListenerContext ctx, CancellationToken ct)

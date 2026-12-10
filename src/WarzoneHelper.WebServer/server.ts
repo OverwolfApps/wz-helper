@@ -366,6 +366,8 @@ function connectToAgent() {
                         if (pids.length > 0) globalState.process.pids = pids;
                         if (cmd) globalState.process.commandLine = cmd;
 
+                        // pids come from client-supplied JSON; only plain integers may reach the shell.
+                        pids = pids.filter((p) => Number.isInteger(p) && p > 0);
                         if (!globalState.process.isRunning) {
                             if (pids.length > 0) {
                                 try {
@@ -543,6 +545,8 @@ app.get(/^(.*)$/, (req, res) => {
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-    console.log(`[WebServer] Listening on http://0.0.0.0:${PORT}`);
+// Local only: /api/state carries the game command line (session arguments). Set HOST to expose it.
+const HOST = process.env.HOST || '127.0.0.1';
+server.listen(PORT, HOST, () => {
+    console.log(`[WebServer] Listening on http://${HOST}:${PORT}`);
 });
