@@ -153,13 +153,17 @@ namespace WarzoneHelper.Game
                     // Party/invite code: the center-region OCR is unreliable (reads noise / codes that
                     // don't match), so we DON'T emit from it — the ClipboardPartyCodeMonitor is the
                     // authoritative source. We still read + dump it so the region can be tuned later.
-                    var partyCodeRaw = ReadRegion(frame, _regions.PartyCode, OcrFields.PartyCode.Whitelist, singleLine: true);
-                    // _partyCode.Observe(partyCodeRaw);   // disabled: clipboard is the source
+                    // The read only feeds the dump, so it is skipped while dumping is off.
+                    if (OcrDump.Enabled)
+                    {
+                        var partyCodeRaw = ReadRegion(frame, _regions.PartyCode, OcrFields.PartyCode.Whitelist, singleLine: true);
+                        // _partyCode.Observe(partyCodeRaw);   // disabled: clipboard is the source
+                        #region OCR dump — only the validated code
+                        OcrDump.Dump("partycode", OcrFields.PartyCode.Parse(partyCodeRaw));
+                        #endregion
+                    }
                     // Inspect-player detail panel (rich per-player data; only parses on that screen).
                     s.Inspect = InspectParser.Parse(ReadRegion(frame, _regions.Inspect, null, singleLine: false));
-                    #region OCR dump — only the validated code
-                    OcrDump.Dump("partycode", OcrFields.PartyCode.Parse(partyCodeRaw));
-                    #endregion
 
                     var searchTopRaw = ReadRegion(frame, _regions.LobbySearchTop, OcrFields.QueueStatus.Whitelist, singleLine: true);
                     _lobbySearchTop.Observe(searchTopRaw);
@@ -234,15 +238,7 @@ namespace WarzoneHelper.Game
                     g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
                     g.DrawImage(frame, new Rectangle(0, 0, w, h), rect, GraphicsUnit.Pixel);
                 }
-                int white = 0;
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++)
-                    {
-                        var c = small.GetPixel(x, y);
-                        bool text = Math.Min(c.R, Math.Min(c.G, c.B)) > 190;
-                        if (text) white++;
-                        small.SetPixel(x, y, text ? Color.Black : Color.White);
-                    }
+                int white = ThresholdWhiteToBlackText(small);
                 // Banner letters cover a few % of the box; skip OCR when nothing white is there.
                 double ratio = (double)white / (w * h);
                 if (ratio < 0.02 || ratio > 0.40) return null;
@@ -271,21 +267,52 @@ namespace WarzoneHelper.Game
             return null;
         }
 
+        /// <summary>
+        /// Turns a 24bpp bitmap into black text on white: pixels whose every channel is above 190
+        /// become black, all others white. Returns the number of text pixels.
+        /// </summary>
+        private static int ThresholdWhiteToBlackText(Bitmap bmp)
+        {
+            var rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
+            var data = bmp.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadWrite,
+                System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+            try
+            {
+                int stride = data.Stride, row = bmp.Width * 3, white = 0;
+                var buf = new byte[stride * bmp.Height];
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0, buf, 0, buf.Length);
+                for (int y = 0; y < bmp.Height; y++)
+                    for (int i = y * stride, end = i + row; i < end; i += 3)
+                    {
+                        bool text = Math.Min(buf[i], Math.Min(buf[i + 1], buf[i + 2])) > 190;
+                        if (text) white++;
+                        buf[i] = buf[i + 1] = buf[i + 2] = text ? (byte)0 : (byte)255;
+                    }
+                System.Runtime.InteropServices.Marshal.Copy(buf, 0, data.Scan0, buf.Length);
+                return white;
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+
         private static bool IsMostlyBlack(Bitmap bmp)
         {
             if (bmp == null) return false;
+            // Samples a ~15x15 grid; at least 1 px apart so tiny frames can't loop forever.
+            int stepY = Math.Max(1, bmp.Height / 15), stepX = Math.Max(1, bmp.Width / 15);
+            if (bmp.Width <= 10 || bmp.Height <= 10) return false;
             int darkPixels = 0;
             int totalSamples = 0;
-            for (int y = 10; y < bmp.Height; y += bmp.Height / 15)
-            {
-                for (int x = 10; x < bmp.Width; x += bmp.Width / 15)
+            using (var px = new PixelReader(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height)))
+                for (int y = 10; y < bmp.Height; y += stepY)
                 {
-                    var c = bmp.GetPixel(x, y);
-                    double brightness = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
-                    if (brightness < 12) darkPixels++;
-                    totalSamples++;
+                    for (int x = 10; x < bmp.Width; x += stepX)
+                    {
+                        var c = px.Get(x, y);
+                        double brightness = 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+                        if (brightness < 12) darkPixels++;
+                        totalSamples++;
+                    }
                 }
-            }
             double ratio = (double)darkPixels / totalSamples;
             return ratio > 0.70;
         }
@@ -304,6 +331,39 @@ namespace WarzoneHelper.Game
             if (_excluded != null)
                 foreach (var ex in _excluded)
                     if (ex.IntersectsWith(rect)) return null;
+
+            // Same pixels as last time => same OCR text (Tesseract is deterministic), so reuse it.
+            // Menus and lobby screens sit still for many ticks.
+            var pixels = ScreenOps.CopyPixels(frame, rect);
+            var key = Tuple.Create(region, whitelist, singleLine);
+            if (_lastReads.TryGetValue(key, out var last) && last.Rect == rect && PixelsEqual(last.Pixels, pixels))
+                return last.Text;
+
+            string text = OcrCrop(frame, rect, whitelist, singleLine);
+            _lastReads[key] = new LastRead { Rect = rect, Pixels = pixels, Text = text };
+            return text;
+        }
+
+        private sealed class LastRead
+        {
+            public Rectangle Rect;
+            public byte[] Pixels;
+            public string Text;
+        }
+
+        private readonly Dictionary<Tuple<Region, string, bool>, LastRead> _lastReads =
+            new Dictionary<Tuple<Region, string, bool>, LastRead>();
+
+        private static bool PixelsEqual(byte[] a, byte[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        private string OcrCrop(Bitmap frame, Rectangle rect, string whitelist, bool singleLine)
+        {
             Bitmap crop = frame.Clone(rect, frame.PixelFormat);
             try
             {

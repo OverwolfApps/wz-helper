@@ -80,28 +80,97 @@ namespace GameHelper.Core.Screen
         public static double PixelRatio(Bitmap b, Rectangle rect, System.Func<Color, bool> predicate, int step = 1)
         {
             if (step < 1) step = 1;
-            long match = 0, count = 0;
-            for (int y = rect.Y; y < rect.Y + rect.Height; y += step)
-                for (int x = rect.X; x < rect.X + rect.Width; x += step)
-                {
-                    count++;
-                    if (predicate(b.GetPixel(x, y))) match++;
-                }
-            return count == 0 ? 0 : (double)match / count;
+            rect.Intersect(new Rectangle(0, 0, b.Width, b.Height));
+            if (rect.Width <= 0 || rect.Height <= 0) return 0;
+            using (var px = new PixelReader(b, rect))
+            {
+                long match = 0, count = 0;
+                for (int y = 0; y < rect.Height; y += step)
+                    for (int x = 0; x < rect.Width; x += step)
+                    {
+                        count++;
+                        if (predicate(px.Get(x, y))) match++;
+                    }
+                return count == 0 ? 0 : (double)match / count;
+            }
         }
 
         /// <summary>Fraction of pixels along the horizontal mid-line of <paramref name="rect"/>
         /// matching <paramref name="predicate"/> (e.g. a health/progress bar fill).</summary>
         public static double RowRatio(Bitmap b, Rectangle rect, System.Func<Color, bool> predicate)
         {
-            int midY = rect.Y + rect.Height / 2;
-            int match = 0, total = 0;
-            for (int x = rect.X; x < rect.X + rect.Width; x++)
+            var row = new Rectangle(rect.X, rect.Y + rect.Height / 2, rect.Width, 1);
+            row.Intersect(new Rectangle(0, 0, b.Width, b.Height));
+            if (row.Width <= 0 || row.Height <= 0) return 0;
+            using (var px = new PixelReader(b, row))
             {
-                total++;
-                if (predicate(b.GetPixel(x, midY))) match++;
+                int match = 0;
+                for (int x = 0; x < row.Width; x++)
+                    if (predicate(px.Get(x, 0))) match++;
+                return (double)match / row.Width;
             }
-            return total == 0 ? 0 : (double)match / total;
         }
+
+        /// <summary>
+        /// Copies the pixels of <paramref name="rect"/> as 32bpp BGRA rows (4 bytes per pixel, no row
+        /// padding). Used to tell whether a region changed between frames.
+        /// </summary>
+        public static byte[] CopyPixels(Bitmap b, Rectangle rect)
+        {
+            using (var px = new PixelReader(b, rect, PixelFormat.Format32bppArgb))
+                return px.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Read access to a rectangle of a bitmap through LockBits (GetPixel locks the bitmap per call
+    /// and is orders of magnitude slower). Coordinates are relative to the rectangle. Dispose to
+    /// unlock the bitmap.
+    /// </summary>
+    public sealed class PixelReader : IDisposable
+    {
+        private readonly Bitmap _bitmap;
+        private readonly BitmapData _data;
+        private readonly int _bytesPerPixel;
+
+        public PixelReader(Bitmap bitmap, Rectangle rect) : this(bitmap, rect, NativeFormat(bitmap.PixelFormat)) { }
+
+        public PixelReader(Bitmap bitmap, Rectangle rect, PixelFormat format)
+        {
+            _bitmap = bitmap;
+            _bytesPerPixel = format == PixelFormat.Format24bppRgb ? 3 : 4;
+            _data = bitmap.LockBits(rect, ImageLockMode.ReadOnly, format);
+        }
+
+        public int Width => _data.Width;
+        public int Height => _data.Height;
+
+        /// <summary>The pixel at (x, y), with alpha 255 (only colour is compared by callers).</summary>
+        public Color Get(int x, int y)
+        {
+            int offset = y * _data.Stride + x * _bytesPerPixel;
+            byte b = Marshal.ReadByte(_data.Scan0, offset);
+            byte g = Marshal.ReadByte(_data.Scan0, offset + 1);
+            byte r = Marshal.ReadByte(_data.Scan0, offset + 2);
+            return Color.FromArgb(r, g, b);
+        }
+
+        /// <summary>All rows, unpadded.</summary>
+        public byte[] ToArray()
+        {
+            int row = _data.Width * _bytesPerPixel;
+            var buf = new byte[row * _data.Height];
+            for (int y = 0; y < _data.Height; y++)
+                Marshal.Copy(_data.Scan0 + y * _data.Stride, buf, y * row, row);
+            return buf;
+        }
+
+        public void Dispose() => _bitmap.UnlockBits(_data);
+
+        /// <summary>Formats read without conversion; anything else (palettes, 16bpp, ...) is
+        /// converted to 32bpp by GDI+ on lock.</summary>
+        private static PixelFormat NativeFormat(PixelFormat f) =>
+            f == PixelFormat.Format24bppRgb || f == PixelFormat.Format32bppRgb || f == PixelFormat.Format32bppArgb
+                ? f : PixelFormat.Format32bppArgb;
     }
 }
