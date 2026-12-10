@@ -24,6 +24,8 @@ namespace GameHelper.Core
         /// screen CV is disabled. Owned by the core; game monitors read from it.</summary>
         public IFrameSource FrameSource;
         public WindowWatcher WindowWatcher;
+        /// <summary>Raises a freshly parsed config whenever the settings file is saved.</summary>
+        public ConfigWatcher ConfigWatcher;
     }
 
     /// <summary>

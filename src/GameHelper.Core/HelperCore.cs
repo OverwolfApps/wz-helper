@@ -109,12 +109,17 @@ namespace GameHelper.Core
                     frameSource = _pushedSource = new PushedFrameSource();
             }
 
+            // Live reload: monitors subscribe to apply the settings they support without a restart.
+            var configWatcher = new ConfigWatcher(
+                HelperConfig.LastLoadedPath ?? HelperConfig.DefaultConfigPath(_profile.Name), _cfg.GetType(), _bus);
+            _monitors.Add(configWatcher);
+
             // Game-specific monitors (screen analysis, player roster, ...).
             var ctx = new GameContext
             {
                 Config = _cfg, Bus = _bus, Proc = _proc, Match = _match,
                 Geo = _geo, Ocr = ocr, FrameSource = frameSource,
-                WindowWatcher = _winWatcher
+                WindowWatcher = _winWatcher, ConfigWatcher = configWatcher
             };
             foreach (var m in _profile.CreateGameMonitors(ctx) ?? Array.Empty<IMonitor>())
                 if (m != null) _monitors.Add(m);

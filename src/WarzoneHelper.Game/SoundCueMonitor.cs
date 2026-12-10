@@ -4,8 +4,10 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using GameHelper.Core.Config;
 using GameHelper.Core.Events;
 using GameHelper.Core.Monitors;
+using GameHelper.Core.Native;
 
 namespace WarzoneHelper.Game
 {
@@ -33,6 +35,8 @@ namespace WarzoneHelper.Game
 
         private readonly WarzoneConfig _cfg;
         private readonly EventBus _bus;
+        private readonly ProcessTracker _proc;
+        private readonly ConfigWatcher _configWatcher;
         private int _playing; // 1 while a cue plays; cues arriving meanwhile are skipped, not queued
         private bool _started;
         private volatile bool _enabled = true;
@@ -45,10 +49,12 @@ namespace WarzoneHelper.Game
         /// <summary>Whether cues currently play; flipped by the toggle hotkey.</summary>
         public bool Enabled => _enabled;
 
-        public SoundCueMonitor(WarzoneConfig cfg, EventBus bus)
+        public SoundCueMonitor(WarzoneConfig cfg, EventBus bus, ProcessTracker proc, ConfigWatcher configWatcher)
         {
             _cfg = cfg;
             _bus = bus;
+            _proc = proc;
+            _configWatcher = configWatcher;
         }
 
         public void Start()
@@ -57,71 +63,17 @@ namespace WarzoneHelper.Game
             _started = true;
             _bus.OnEvent += OnEvent;
             // Polled rather than RegisterHotKey: needs no message loop and still sees the key while a
-            // fullscreen game has focus, without swallowing it from the game.
-            if (_cfg.SoundToggleKey > 0)
-                _hotkeyTimer = new Timer(_ => PollHotkey(), null, 50, 50);
-            StartConfigWatch();
+            // fullscreen game has focus, without swallowing it from the game. Always running (and a
+            // no-op while SoundToggleKey is 0), so a live reload can switch the hotkey on.
+            _hotkeyTimer = new Timer(_ => PollHotkey(), null, 50, 50);
+            if (_configWatcher != null) _configWatcher.Changed += OnConfigChanged;
         }
 
-        #region Live reload of the sound settings
-        // settings.jsonc is otherwise only read at startup. The sound settings are re-read whenever the
-        // file is saved. A save that doesn't parse (half-typed JSON, editor mid-write) is logged and
-        // ignored: the current settings stay active until a save that parses.
-        private FileSystemWatcher _watcher;
-        private Timer _reloadDebounce;
-        private string _configPath;
-
-        private void StartConfigWatch()
+        /// <summary>Applies the sound settings of a reloaded settings file; everything else still
+        /// needs a restart.</summary>
+        private void OnConfigChanged(HelperConfig changed)
         {
-            try
-            {
-                _configPath = GameHelper.Core.Config.HelperConfig.DefaultConfigPath("warzone");
-                var dir = Path.GetDirectoryName(_configPath);
-                if (!Directory.Exists(dir)) return;
-                _reloadDebounce = new Timer(_ => ReloadSoundSettings(), null, Timeout.Infinite, Timeout.Infinite);
-                _watcher = new FileSystemWatcher(dir, Path.GetFileName(_configPath))
-                {
-                    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
-                };
-                // Editors save in several steps (truncate+write, or temp file + rename): wait until
-                // the file has been quiet for 500 ms before reading it.
-                FileSystemEventHandler onChange = (s, e) => _reloadDebounce?.Change(500, Timeout.Infinite);
-                _watcher.Changed += onChange;
-                _watcher.Created += onChange;
-                _watcher.Renamed += (s, e) => _reloadDebounce?.Change(500, Timeout.Infinite);
-                _watcher.EnableRaisingEvents = true;
-            }
-            catch (Exception ex) { _bus.Log($"[sound] Live reload unavailable: {ex.Message}"); }
-        }
-
-        private void StopConfigWatch()
-        {
-            _watcher?.Dispose(); _watcher = null;
-            _reloadDebounce?.Dispose(); _reloadDebounce = null;
-        }
-
-        private void ReloadSoundSettings()
-        {
-            WarzoneConfig fresh;
-            try
-            {
-                string text = null;
-                for (int i = 0; i < 5 && text == null; i++) // the editor may still hold the file
-                {
-                    try { text = File.ReadAllText(_configPath); }
-                    catch (IOException) { Thread.Sleep(200); }
-                }
-                if (string.IsNullOrWhiteSpace(text)) { _bus.Log("[sound] settings.jsonc is empty; keeping current sound settings."); return; }
-                fresh = (WarzoneConfig)GameHelper.Core.Config.HelperConfig.Parse(text, typeof(WarzoneConfig));
-                if (fresh == null) throw new InvalidDataException("no settings object");
-            }
-            catch (Exception ex)
-            {
-                _bus.Log($"[sound] settings.jsonc not reloaded ({ex.Message}). Keeping current sound settings until it is fixed.");
-                return;
-            }
-
-            // Only the sound settings are hot-swapped; everything else still needs a restart.
+            if (!(changed is WarzoneConfig fresh)) return;
             _cfg.SoundCues = fresh.SoundCues;
             _cfg.SoundMuteBus = fresh.SoundMuteBus;
             _cfg.SoundHoldKey = fresh.SoundHoldKey;
@@ -130,30 +82,36 @@ namespace WarzoneHelper.Game
             _cfg.SoundFallbackDurationMs = fresh.SoundFallbackDurationMs;
             _cfg.VoicemeeterRemoteDll = fresh.VoicemeeterRemoteDll;
             _cfg.SoundToggleKey = fresh.SoundToggleKey;
-            _cfg.OrbolayNotifications = fresh.OrbolayNotifications;
-            _cfg.OrbolayTitle = fresh.OrbolayTitle;
-            _cfg.OrbolayIcon = fresh.OrbolayIcon;
-            _cfg.OrbolayPort = fresh.OrbolayPort;
             var on = 0;
             if (fresh.SoundCues != null) foreach (var kv in fresh.SoundCues) if (!string.IsNullOrWhiteSpace(kv.Value)) on++;
             _bus.Log($"[sound] Reloaded sound settings from settings.jsonc ({on} cue(s) with a sound).");
         }
-        #endregion
 
         public void Stop()
         {
             if (!_started) return;
             _started = false;
             _bus.OnEvent -= OnEvent;
+            if (_configWatcher != null) _configWatcher.Changed -= OnConfigChanged;
             _hotkeyTimer?.Dispose();
             _hotkeyTimer = null;
-            StopConfigWatch();
+        }
+
+        /// <summary>Whether the game's window has keyboard focus, so the hotkey is meant for us
+        /// and not typed into another app.</summary>
+        private bool GameIsForeground()
+        {
+            if (_proc == null) return false;
+            int pid = NativeMethods.ForegroundProcessId();
+            return pid != 0 && _proc.CurrentPids().Contains(pid);
         }
 
         private void PollHotkey()
         {
-            var down = (GetAsyncKeyState(_cfg.SoundToggleKey) & 0x8000) != 0;
-            if (down && !_hotkeyWasDown)
+            int key = _cfg.SoundToggleKey;
+            if (key <= 0) { _hotkeyWasDown = false; return; }
+            var down = (GetAsyncKeyState(key) & 0x8000) != 0;
+            if (down && !_hotkeyWasDown && GameIsForeground())
             {
                 _enabled = !_enabled;
                 _bus.Log($"[sound] Sound cues {(_enabled ? "enabled" : "disabled")} (hotkey).");

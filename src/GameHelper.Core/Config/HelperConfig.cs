@@ -171,6 +171,10 @@ namespace GameHelper.Core.Config
         /// host after its log file is open, so a broken settings file is visible in the log.</summary>
         public static string LastLoadError { get; private set; }
 
+        /// <summary>The settings file the last <see cref="LoadOrCreate"/> / <see cref="Load"/> read
+        /// (or wrote), so the live reload watches the same file. Null when none was loaded.</summary>
+        public static string LastLoadedPath { get; private set; }
+
         /// <summary>Parse JSONC text into the given config type.</summary>
         public static HelperConfig Parse(string text, Type type) =>
             (HelperConfig)JsonConvert.DeserializeObject(text, type, JsonSettings);
@@ -181,6 +185,7 @@ namespace GameHelper.Core.Config
         public static HelperConfig LoadOrCreate(string path, Func<HelperConfig> factory, Action<string> log = null)
         {
             var def = factory != null ? factory() : new HelperConfig();
+            LastLoadedPath = path;
             try
             {
                 if (File.Exists(path))
@@ -219,6 +224,7 @@ namespace GameHelper.Core.Config
         public static HelperConfig Load(string path, Func<HelperConfig> factory)
         {
             var def = factory != null ? factory() : new HelperConfig();
+            LastLoadedPath = path;
             try
             {
                 if (File.Exists(path))

@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using GameHelper.Core.Config;
 using GameHelper.Core.Events;
 using GameHelper.Core.Monitors;
 using Newtonsoft.Json;
@@ -24,12 +25,14 @@ namespace WarzoneHelper.Game
         private static readonly Regex Placeholder = new Regex(@"\{(\w+)\}");
         private readonly WarzoneConfig _cfg;
         private readonly EventBus _bus;
+        private readonly ConfigWatcher _configWatcher;
         private bool _started;
 
-        public OrbolayNotifier(WarzoneConfig cfg, EventBus bus)
+        public OrbolayNotifier(WarzoneConfig cfg, EventBus bus, ConfigWatcher configWatcher)
         {
             _cfg = cfg;
             _bus = bus;
+            _configWatcher = configWatcher;
         }
 
         public void Start()
@@ -37,6 +40,7 @@ namespace WarzoneHelper.Game
             if (_started) return;
             _started = true;
             _bus.OnEvent += OnEvent;
+            if (_configWatcher != null) _configWatcher.Changed += OnConfigChanged;
         }
 
         public void Stop()
@@ -44,6 +48,18 @@ namespace WarzoneHelper.Game
             if (!_started) return;
             _started = false;
             _bus.OnEvent -= OnEvent;
+            if (_configWatcher != null) _configWatcher.Changed -= OnConfigChanged;
+        }
+
+        /// <summary>Applies the Orbolay settings of a reloaded settings file.</summary>
+        private void OnConfigChanged(HelperConfig changed)
+        {
+            if (!(changed is WarzoneConfig fresh)) return;
+            _cfg.OrbolayNotifications = fresh.OrbolayNotifications;
+            _cfg.OrbolayTitle = fresh.OrbolayTitle;
+            _cfg.OrbolayIcon = fresh.OrbolayIcon;
+            _cfg.OrbolayPort = fresh.OrbolayPort;
+            _bus.Log("[orbolay] Reloaded notification settings from settings.jsonc.");
         }
 
         public void Dispose() => Stop();
