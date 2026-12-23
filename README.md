@@ -1,17 +1,20 @@
 # Game Helper
 
-Watches a game from four angles and dispatches structured events. Generic infrastructure lives in
-**`GameHelper.Core`**; each supported game is a thin plug-in on top — this repo ships a Call of
-Duty: Warzone profile in **`WarzoneHelper.Game`**. A new game = one `IGameProfile` implementation.
+Watches a game from four angles and dispatches structured events. **GameHelper** is a set of
+game-agnostic libraries (`GameHelper.Core`, `.Host`, `.RegionEditor`, `.Plugin`); each supported
+game is its own small app on top. This repo ships **WarzoneHelper** (Call of Duty: Warzone): the
+profile and detectors in `WarzoneHelper.Game`, plus a few-line exe, region editor and Overwolf
+plugin that hand `new WarzoneProfile()` to the GameHelper hosts. A new game = one `IGameProfile`
+implementation plus those few lines.
 
-**Architecture (agent + UI):** a standalone **`GameHelper.Console.exe`** runs in the background as
+**Architecture (agent + UI):** a standalone **`WarzoneHelper.exe`** runs in the background as
 an **elevated scheduled task** — it does all the work, including the ETW UDP game-server detection
 that *requires admin*, and hosts a **WebSocket server** on `ws://127.0.0.1:17999`. The **Overwolf
 app is a pure WebSocket client** with no native code: it connects to the agent, renders the event
 stream, and relays Overwolf GEP hints back over the same socket. This sidesteps the fact that
 Overwolf itself runs unelevated (so an in-process plugin could never start the ETW trace).
 
-> A native Overwolf plugin (`GameHelper.Plugin`) that hosts Core in-process still exists in the
+> A native Overwolf plugin (`WarzoneHelper.Plugin` on `GameHelper.Plugin`) that hosts Core in-process still exists in the
 > repo as an optional/legacy path, but the app no longer loads it.
 
 ## What it does
@@ -46,11 +49,17 @@ still work; only UDP game-server IPs are unavailable.
 ```
 wz-helper/
   src/
-    GameHelper.Core/         # generic infra: monitors, geo, net, OCR framework, event bus, orchestrator, IGameProfile
-    WarzoneHelper.Game/      # Warzone plug-in: analyzer, parsers, roster, OCR fields, WarzoneProfile/Config
-    GameHelper.Console/      # standalone EXE host -> ConsoleRunner.Run(new WarzoneProfile(), args)
-    GameHelper.Plugin/       # Overwolf extra-object bridge (overwolf.plugins.gamehelper.GameHelperPlugin)
-    GameHelper.RegionEditor/ # WPF overlay for tuning the Warzone screen regions
+    # GameHelper: libraries, no game knowledge
+    GameHelper.Core/            # monitors, geo, net, OCR framework, event bus, settings, IGameProfile
+    GameHelper.Host/            # desktop host: tray, console window, CLI modes -> HostEntry.Run(profile, args)
+    GameHelper.RegionEditor/    # WPF region editor window -> RegionEditorApp.Run(profile)
+    GameHelper.Plugin/          # Overwolf extra-object bridge base (GameHelperPluginBase)
+    # WarzoneHelper: the Warzone app
+    WarzoneHelper.Game/         # profile, config, analyzer, parsers, roster, sound cues, launcher
+    WarzoneHelper/              # WarzoneHelper.exe (Main -> HostEntry.Run(new WarzoneProfile(), args))
+    WarzoneHelper.RegionEditor/ # WarzoneHelper.RegionEditor.exe
+    WarzoneHelper.Plugin/       # overwolf.plugins.warzonehelper.WarzoneHelperPlugin
+    GameHelper.Tests/
   app/                       # the Overwolf WebApp (manifest + windows + js), plugin staged into app/plugins
   build.ps1
 ```
@@ -63,7 +72,7 @@ Requires the .NET SDK (builds the `net48` / x64 targets via `Microsoft.NETFramew
 ./build.ps1
 ```
 
-This builds everything and copies `GameHelper.Plugin.dll` + its dependencies (Newtonsoft,
+This builds everything and copies `WarzoneHelper.Plugin.dll` + its dependencies (Newtonsoft,
 MaxMind.Db, TraceEvent, Tesseract + native libs) into `app/plugins`, unblocking them so Overwolf
 will load them.
 
@@ -86,16 +95,16 @@ declarations in `GameHelper.Core.Native.NativeMethods`.
 
 ### 1. Start the agent (elevated, background)
 
-The agent must run **elevated** for ETW UDP detection. Register it once as a scheduled task with
-highest privileges, then it starts prompt-free (a desktop shortcut / `Start-ScheduledTask` triggers it):
+The agent must run **elevated** for ETW UDP detection. After each build, run from an elevated
+PowerShell:
 
 ```powershell
-$exe = "$PWD\src\GameHelper.Console\bin\Release\net48\GameHelper.Console.exe"
-$action    = New-ScheduledTaskAction -Execute $exe -WorkingDirectory (Split-Path $exe)
-$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
-Register-ScheduledTask -TaskName "GameHelper-Console" -Action $action -Principal $principal -Force  # once, elevated
-Start-ScheduledTask   -TaskName "GameHelper-Console"
+pwsh -File tools\register-task.ps1
 ```
+
+It copies the build to `%ProgramFiles%\WarzoneHelper` (admin-only, so nothing unelevated can swap
+the elevated exe), registers the `WarzoneHelper` scheduled task with highest privileges and starts
+it. Afterwards it starts prompt-free with `Start-ScheduledTask WarzoneHelper`.
 
 The agent hosts the WebSocket server on `ws://127.0.0.1:17999` and writes a durable event log to
 `%TEMP%\GameHelper\events_{unixtime}.ndjson` (see below). Without elevation everything still
@@ -111,7 +120,16 @@ elevated** — the agent already is.
 
 ### WebSocket protocol
 
-Text frames, one JSON object each. Configure via `EnableWebSocket` / `WebSocketHost` / `WebSocketPort`.
+Text frames, one JSON object each. Configure via `core.websocket` in settings.jsonc.
+
+### Settings
+
+`%APPDATA%\GameHelper\warzone\settings.jsonc`, nested by origin and then by feature:
+`"core"` holds the generic GameHelper settings (`process`, `logwatch`, `network` with `gameServer` /
+`vpn` / `geoip`, `status`, `screen` with `ocr`, `players`, `tray`, `websocket`, `logging`), and
+`"warzone"` the profile's own (`players`, `screen` with `Regions`, `launcher`, `sound` with
+`voicemeeter`, `orbolay`). Older flat files still load. The grouping is declared per config class
+in its `SettingsGroups` table (`GameHelper.Core.Config.SettingsLayout`).
 
 | Direction | Message |
 |-----------|---------|
@@ -123,9 +141,9 @@ Text frames, one JSON object each. Configure via `EnableWebSocket` / `WebSocketH
 
 ```powershell
 # elevated for ETW UDP detection
-./src/GameHelper.Console/bin/Release/net48/GameHelper.Console.exe
-./GameHelper.Console.exe --write-default-config config.json   # emit a full config to edit
-./GameHelper.Console.exe --config config.json                 # one JSON event per line on stdout
+./src/WarzoneHelper/bin/Release/net48/WarzoneHelper.exe --no-tray
+./WarzoneHelper.exe --write-default-config config.json   # emit a full config to edit
+./WarzoneHelper.exe --config config.json --no-tray       # one JSON event per line on stdout
 ```
 
 The console prints one JSON event object per line to **stdout** and logs to **stderr**, so it pipes

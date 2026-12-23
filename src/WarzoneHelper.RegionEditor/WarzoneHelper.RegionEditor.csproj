@@ -1,15 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- WinExe: no console window; the tray's "Toggle Console" shows the output instead, and the
-         command-line modes (tail, geo, help, no-tray) attach to the calling terminal. -->
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
-    <AssemblyName>GameHelper.Console</AssemblyName>
-    <RootNamespace>GameHelper.ConsoleHost</RootNamespace>
+    <AssemblyName>WarzoneHelper.RegionEditor</AssemblyName>
+    <RootNamespace>WarzoneHelper.RegionEditor</RootNamespace>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
@@ -18,12 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="System.Windows.Forms" />
-    <Reference Include="System.Drawing" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\GameHelper.Core\GameHelper.Core.csproj" />
+    <ProjectReference Include="..\GameHelper.RegionEditor\GameHelper.RegionEditor.csproj" />
     <ProjectReference Include="..\WarzoneHelper.Game\WarzoneHelper.Game.csproj" />
   </ItemGroup>
 

@@ -9,7 +9,7 @@ using GameHelper.Core;
 using GameHelper.Core.Monitors;
 using GameHelper.Core.Native;
 
-namespace GameHelper.ConsoleHost
+namespace GameHelper.Host
 {
     /// <summary>Tray icon with the helper's menu. Runs its own UI thread so the helper's main thread
     /// keeps waiting for the stop signal as before.</summary>
@@ -26,8 +26,11 @@ namespace GameHelper.ConsoleHost
         private LogWindow _console;
         private ToolStripMenuItem _consoleItem;
 
-        public TrayApp(ConsoleRunner.RunnerHost host, LogBuffer buffer, string[] args)
+        private readonly HostOptions _options;
+
+        public TrayApp(ConsoleRunner.RunnerHost host, LogBuffer buffer, string[] args, HostOptions options)
         {
+            _options = options;
             _host = host;
             _buffer = buffer;
             _args = args;
@@ -178,20 +181,13 @@ namespace GameHelper.ConsoleHost
 
         private void Balloon(string text) => _icon.ShowBalloonTip(3000, Title, text, ToolTipIcon.Warning);
 
-        /// <summary>The region editor next to this exe, or in its build folder in the source tree.</summary>
-        private static string RegionEditorPath()
+        /// <summary>The game's region editor next to this exe (HostOptions.RegionEditorExe), or null.</summary>
+        private string RegionEditorPath()
         {
-            const string name = "GameHelper.RegionEditor.exe";
-            var dir = AppDomain.CurrentDomain.BaseDirectory;
-            var local = Path.Combine(dir, name);
-            if (File.Exists(local)) return local;
-            // bin\Release\net48 -> src\GameHelper.RegionEditor\bin\Release\net48
-            var tfm = new DirectoryInfo(dir.TrimEnd('\\'));
-            var config = tfm.Parent;
-            var src = config?.Parent?.Parent?.Parent;
-            if (src == null) return null;
-            var built = Path.Combine(src.FullName, "GameHelper.RegionEditor", "bin", config.Name, tfm.Name, name);
-            return File.Exists(built) ? built : null;
+            var name = _options?.RegionEditorExe;
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            var local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name);
+            return File.Exists(local) ? local : null;
         }
 
         public void Dispose()

@@ -314,11 +314,11 @@ namespace GameHelper.Core
             Console.Error.WriteLine(
 @"Game Helper - standalone monitor
 Usage:
-  GameHelper.Console.exe [--config <path>] [--quiet]
+  {0} [--config <path>] [--quiet]
                             [--logfile <path> | --no-logfile]
-  GameHelper.Console.exe --tail [<file|dir>]        follow the event log (tail -f)
-  GameHelper.Console.exe --geo <ip|host> ...        geolocate endpoints and exit
-  GameHelper.Console.exe --write-default-config [path]
+  {0} --tail [<file|dir>]        follow the event log (tail -f)
+  {0} --geo <ip|host> ...        geolocate endpoints and exit
+  {0} --write-default-config [path]
 
 Outputs one JSON event per line on stdout, and (by default) appends events to
 %LOCALAPPDATA%\GameHelper\logs\events.ndjson with a sibling .log for diagnostics.
@@ -326,7 +326,8 @@ Outputs one JSON event per line on stdout, and (by default) appends events to
   --no-logfile       disable file logging entirely
   --quiet            suppress [log] lines on stderr (still written to the .log file)
 
-Run elevated to enable UDP game-server detection (ETW). See README.md.");
+Run elevated to enable UDP game-server detection (ETW). See README.md.".Replace("{0}",
+                System.IO.Path.GetFileName(System.Reflection.Assembly.GetEntryAssembly()?.Location ?? "GameHelper.exe")));
         }
     }
 }

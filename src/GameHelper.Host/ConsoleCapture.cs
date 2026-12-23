@@ -4,7 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace GameHelper.ConsoleHost
+namespace GameHelper.Host
 {
     /// <summary>The last N output lines, for the console window to show on open and follow live.</summary>
     internal sealed class LogBuffer

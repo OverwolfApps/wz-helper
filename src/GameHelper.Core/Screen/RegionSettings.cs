@@ -24,8 +24,10 @@ namespace GameHelper.Core.Screen
         {
             // No regions object yet: add the whole block.
             bool hasSection = JsoncEdit.ReplaceContainer(settingsText, section, new object()) != null;
+            int dot = section.LastIndexOf('.');
+            string parent = dot < 0 ? "" : section.Substring(0, dot), name = section.Substring(dot + 1);
             if (!hasSection)
-                return JsoncEdit.InsertProperty(settingsText, "", section, regions)
+                return JsoncEdit.InsertProperty(settingsText, parent, name, regions)
                     ?? throw new InvalidDataException($"The settings file has no JSON object to put \"{section}\" into.");
 
             // Region by region, so comments between the entries stay too; a region the file

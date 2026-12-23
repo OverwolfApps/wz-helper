@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <!-- Game-agnostic editor window; a game's own exe calls RegionEditorApp.Run(profile). -->
+    <OutputType>Library</OutputType>
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
@@ -23,7 +24,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GameHelper.Core\GameHelper.Core.csproj" />
-    <ProjectReference Include="..\WarzoneHelper.Game\WarzoneHelper.Game.csproj" />
   </ItemGroup>
 
 </Project>

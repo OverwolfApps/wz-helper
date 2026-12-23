@@ -1,10 +1,17 @@
 <Solution>
-  <Project Path="GameHelper.Core/GameHelper.Core.csproj" />
+  <Folder Name="/GameHelper/">
+    <Project Path="GameHelper.Core/GameHelper.Core.csproj" />
+    <Project Path="GameHelper.Host/GameHelper.Host.csproj" />
+    <Project Path="GameHelper.Plugin/GameHelper.Plugin.csproj" />
+    <Project Path="GameHelper.RegionEditor/GameHelper.RegionEditor.csproj" />
+  </Folder>
+  <Folder Name="/WarzoneHelper/">
+    <Project Path="WarzoneHelper.Game/WarzoneHelper.Game.csproj" />
+    <Project Path="WarzoneHelper/WarzoneHelper.csproj" />
+    <Project Path="WarzoneHelper.Plugin/WarzoneHelper.Plugin.csproj" />
+    <Project Path="WarzoneHelper.RegionEditor/WarzoneHelper.RegionEditor.csproj" />
+  </Folder>
   <Project Path="GameHelper.Tests/GameHelper.Tests.csproj">
     <Platform Project="x64" />
   </Project>
-  <Project Path="WarzoneHelper.Game/WarzoneHelper.Game.csproj" />
-  <Project Path="GameHelper.Console/GameHelper.Console.csproj" />
-  <Project Path="GameHelper.Plugin/GameHelper.Plugin.csproj" />
-  <Project Path="GameHelper.RegionEditor/GameHelper.RegionEditor.csproj" />
 </Solution>

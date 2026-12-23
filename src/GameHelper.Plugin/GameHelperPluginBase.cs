@@ -3,30 +3,35 @@ using System.IO;
 using System.Runtime.InteropServices;
 using GameHelper.Core;
 using GameHelper.Core.Config;
-using WarzoneHelper.Game;
 
-namespace overwolf.plugins.gamehelper
+namespace GameHelper.Plugin
 {
     /// <summary>
-    /// Overwolf plugin surface for Game Helper. Declared in manifest.json as an extra-object:
+    /// Game-agnostic Overwolf plugin surface. A game ships a small subclass with the two
+    /// constructors Overwolf calls, passing its profile, and declares that class in manifest.json:
     ///
     ///   "extra-objects": {
     ///     "game-helper": {
-    ///       "file": "plugins/GameHelper.Plugin.dll",
-    ///       "class": "overwolf.plugins.gamehelper.GameHelperPlugin"
+    ///       "file": "plugins/WarzoneHelper.Plugin.dll",
+    ///       "class": "overwolf.plugins.warzonehelper.WarzoneHelperPlugin"
     ///     }
     ///   }
     ///
-    /// All work happens in GameHelper.Core driven by a game profile (Warzone here); this is a thin
-    /// bridge. Events are surfaced to JS as (eventName, jsonPayload). Every public method is
-    /// async-callback style per OW best practice.
+    /// All work happens in GameHelper.Core driven by the profile; this is a thin bridge. Events are
+    /// surfaced to JS as (eventName, jsonPayload). Every public method is async-callback style per
+    /// OW best practice.
     /// </summary>
     [ComVisible(true)]
-    public class GameHelperPlugin
+    public abstract class GameHelperPluginBase
     {
         private HelperCore _core;
-        private readonly IGameProfile _profile = new WarzoneProfile();
+        private readonly IGameProfile _profile;
         private readonly object _lock = new object();
+
+        protected GameHelperPluginBase(IGameProfile profile)
+        {
+            _profile = profile ?? throw new ArgumentNullException(nameof(profile));
+        }
 
         /// <summary>Fires for every helper event: (string eventName, string jsonPayload).</summary>
         public event Action<object, object> onEvent;
@@ -34,9 +39,6 @@ namespace overwolf.plugins.gamehelper
         /// <summary>Diagnostic log line: (string message, object _).</summary>
         public event Action<object, object> onLog;
 
-        // Overwolf instantiates with either an empty ctor or (int hostWindowHandle).
-        public GameHelperPlugin() { }
-        public GameHelperPlugin(int hostWindowHandle) { }
 
         /// <summary>Start monitoring. configPath may be null to use defaults / config.json beside the DLL.</summary>
         public void start(string configPath, Action<object> callback)
@@ -104,7 +106,7 @@ namespace overwolf.plugins.gamehelper
             if (string.IsNullOrEmpty(configPath))
             {
                 var beside = Path.Combine(
-                    Path.GetDirectoryName(typeof(GameHelperPlugin).Assembly.Location) ?? ".",
+                    Path.GetDirectoryName(GetType().Assembly.Location) ?? ".",
                     "config.json");
                 return HelperConfig.Load(beside, _profile.CreateDefaultConfig);
             }

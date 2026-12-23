@@ -24,15 +24,14 @@ namespace GameHelper.RegionEditor
     // Coordinates are relative to the game *client* area; for a borderless/fullscreen
     // game or a fullscreen screenshot, that is the whole screen — which is exactly the
     // overlay's canvas, so what you see is what the analyzer crops.
-    public static class Program
+    public static class RegionEditorApp
     {
-        [STAThread]
-        public static void Main()
+        /// <summary>Runs the editor for <paramref name="profile"/>'s settings (its config must
+        /// implement IScreenRegionConfig). Call from an [STAThread] Main.</summary>
+        public static int Run(IGameProfile profile)
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            // The game profile is chosen here, like in the console host; the editor itself only
-            // knows IScreenRegionConfig.
-            app.Run(new EditorWindow(new WarzoneHelper.Game.WarzoneProfile()));
+            return app.Run(new EditorWindow(profile));
         }
     }
 

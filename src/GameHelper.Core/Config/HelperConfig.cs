@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace GameHelper.Core.Config
 {
@@ -184,9 +185,52 @@ namespace GameHelper.Core.Config
         /// (or wrote), so the live reload watches the same file. Null when none was loaded.</summary>
         public static string LastLoadedPath { get; private set; }
 
-        /// <summary>Parse JSONC text into the given config type.</summary>
-        public static HelperConfig Parse(string text, Type type) =>
-            (HelperConfig)JsonConvert.DeserializeObject(text, type, JsonSettings);
+        /// <summary>Parse JSONC text (nested "core"/game-section layout, or the older flat one) into
+        /// the given config type.</summary>
+        public static HelperConfig Parse(string text, Type type)
+        {
+            var token = JToken.Parse(text, new JsonLoadSettings { CommentHandling = CommentHandling.Ignore });
+            if (!(token is JObject root)) return null;
+            var flat = SettingsLayout.For(type).Flatten(root);
+            return (HelperConfig)flat.ToObject(type, JsonSerializer.Create(JsonSettings));
+        }
+
+        /// <summary>This config as the nested settings-file JSON.</summary>
+        public string ToNestedJson() =>
+            SettingsLayout.For(GetType()).Nest(JObject.FromObject(this, JsonSerializer.Create(JsonSettings)))
+                .ToString(Formatting.Indented);
+
+        /// <summary>Which settings group each Core property is written under (see SettingsLayout).
+        /// Unlisted properties sit directly under "core".</summary>
+        internal static readonly Dictionary<string, string[]> SettingsGroups = new Dictionary<string, string[]>
+        {
+            ["process"] = new[] { nameof(GameProcessNames), nameof(EnableWindowWatcher) },
+            ["logwatch"] = new[] { nameof(EnableLogWatch), nameof(WatchPaths), nameof(WatchFilters), nameof(WatchDebounceMs), nameof(LogLinePatterns) },
+            ["network"] = new[]
+            {
+                nameof(EnableNetwork), nameof(NetworkPollMs), nameof(GameUdpPorts), nameof(GameUdpPortRangeStart),
+                nameof(GameUdpPortRangeEnd), nameof(ResolvePing), nameof(PingTimeoutMs),
+            },
+            ["network.gameServer"] = new[]
+            {
+                nameof(GameServerPorts), nameof(GameServerConfirmPolls), nameof(GameServerDropPolls),
+                nameof(GameServerRequireInMatch), nameof(GameServerMinBytesPerSec), nameof(GameServerTrafficBytesPerSec),
+                nameof(MatchMinGameServers),
+            },
+            ["network.vpn"] = new[]
+            {
+                nameof(VpnPingThresholdMs), nameof(VpnDistanceKmThreshold), nameof(HomeLatitude), nameof(HomeLongitude),
+                nameof(AutoResolveHome), nameof(PublicIpUrl),
+            },
+            ["network.geoip"] = new[] { nameof(GeoDbDir), nameof(AutoDownloadGeoDb) },
+            ["status"] = new[] { nameof(EnableStatusApi), nameof(StatusPollMs), nameof(StatusApiUrl), nameof(HttpHeaders), nameof(StatusGameTitles) },
+            ["screen"] = new[] { nameof(EnableScreen), nameof(ScreenPollMs), nameof(SelfCapture), nameof(CaptureExcludeTitles) },
+            ["screen.ocr"] = new[] { nameof(TesseractDataDir), nameof(OcrGrayscaleByValue), nameof(ConfidenceEstablish), nameof(ConfidenceOverturn) },
+            ["players"] = new[] { nameof(MatchSessionGraceSec), nameof(PlayerRetainSec) },
+            ["tray"] = new[] { nameof(TrayIcon) },
+            ["websocket"] = new[] { nameof(EnableWebSocket), nameof(WebSocketHost), nameof(WebSocketPort) },
+            ["logging"] = new[] { nameof(EventLogFile), nameof(DiagLogFile), nameof(LogRotateMB) },
+        };
 
         /// <summary>Load the JSONC config (comments allowed), writing a commented default if missing.
         /// <paramref name="factory"/> supplies a fresh game-typed default so the concrete (derived)
@@ -225,9 +269,10 @@ namespace GameHelper.Core.Config
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             const string header =
                 "// Game Helper settings (JSONC — // and /* */ comments are allowed).\n" +
-                "// Delete this file to regenerate defaults. Any screen region coordinates under\n" +
-                "// \"Regions\" are normalized fractions [x, y, width, height] of the game frame.\n";
-            File.WriteAllText(path, header + JsonConvert.SerializeObject(this, Formatting.Indented));
+                "// \"core\" holds the generic helper's settings, the next section the game profile's own.\n" +
+                "// Delete this file to regenerate defaults. Screen region coordinates are normalized\n" +
+                "// fractions of the game frame.\n";
+            File.WriteAllText(path, header + ToNestedJson());
         }
 
         public static HelperConfig Load(string path, Func<HelperConfig> factory)
@@ -250,7 +295,7 @@ namespace GameHelper.Core.Config
         {
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(path, JsonConvert.SerializeObject(this, Formatting.Indented));
+            File.WriteAllText(path, ToNestedJson());
         }
     }
 }

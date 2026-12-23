@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace GameHelper.ConsoleHost
+namespace GameHelper.Host
 {
     /// <summary>Console-style window showing the helper's output. Closing it only hides it.</summary>
     internal sealed class LogWindow : Form
