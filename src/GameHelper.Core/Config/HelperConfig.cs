@@ -54,6 +54,10 @@ namespace GameHelper.Core.Config
         /// <summary>Treat ANY UDP peer above this throughput (bytes/sec) as a game-server candidate,
         /// even on a non-standard port. 0 = port-only detection.</summary>
         public int GameServerTrafficBytesPerSec { get; set; } = 3000;
+        /// <summary>"In a match" is true while a game server is at/above GameServerMinBytesPerSec, or
+        /// while at least this many game servers are connected at once (for games that keep a lobby
+        /// server alongside the gameplay server). 0 = only the throughput rule.</summary>
+        public int MatchMinGameServers { get; set; } = 0;
 
         // --- VPN / proxy heuristics for game servers ---
         /// <summary>Ping at/above this (ms) flags a server as likely VPN/proxied routing.</summary>

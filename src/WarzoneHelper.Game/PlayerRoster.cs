@@ -97,11 +97,11 @@ namespace WarzoneHelper.Game
                 {
                     case EventNames.GameServerConnected: OnServer(evt, true); break;
                     case EventNames.GameServerDisconnected: OnServer(evt, false); break;
-                    case EventNames.PartyListChanged: OnList(evt, "squad"); break;
-                    case EventNames.MatchListChanged: OnList(evt, "unknown"); break;
-                    case EventNames.ChatMessage: Observe(evt.Str("name"), "enemy", null, "chat"); break;
-                    case EventNames.KillfeedEntry: OnKillfeed(evt); break;
-                    case EventNames.PlayerInspected: OnInspect(evt); break;
+                    case WarzoneEventNames.PartyListChanged: OnList(evt, "squad"); break;
+                    case WarzoneEventNames.MatchListChanged: OnList(evt, "unknown"); break;
+                    case WarzoneEventNames.ChatMessage: Observe(evt.Str("name"), "enemy", null, "chat"); break;
+                    case WarzoneEventNames.KillfeedEntry: OnKillfeed(evt); break;
+                    case WarzoneEventNames.PlayerInspected: OnInspect(evt); break;
                 }
             }
             catch (Exception ex) { Bus.Log($"[roster] {ex.Message}"); }

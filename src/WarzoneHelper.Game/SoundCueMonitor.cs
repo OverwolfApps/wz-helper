@@ -18,14 +18,16 @@ namespace WarzoneHelper.Game
     /// and starts the sound, release the key, wait for the sound to finish, unmute the bus.
     /// Detection is separate: whatever recognises a win/defeat/death/kill only has to publish the event.
     /// </summary>
-    public sealed class SoundCueMonitor : IMonitor
+    public sealed class SoundCueMonitor : IToggleableMonitor
     {
+        public string DisplayName => "Sound cues";
+
         /// <summary>Published when a match was won (screen detection).</summary>
         public const string MatchWonEvent = "MATCH_WON";
         /// <summary>Published when a match was lost (screen detection).</summary>
         public const string MatchLostEvent = "MATCH_LOST";
         /// <summary>Screen-detected death (red "killed by" banner).</summary>
-        public const string DeathEvent = EventNames.PlayerDead;
+        public const string DeathEvent = WarzoneEventNames.PlayerDead;
         /// <summary>Overwolf GEP kill event, forwarded verbatim by HelperCore.ReportGepEvent.</summary>
         public const string KillEvent = "kill";
         /// <summary>Published when the toggle hotkey switches the cues; data "state" = "on"/"off".</summary>

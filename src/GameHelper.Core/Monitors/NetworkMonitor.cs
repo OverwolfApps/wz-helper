@@ -10,9 +10,9 @@ using GameHelper.Core.Net;
 namespace GameHelper.Core.Monitors
 {
     /// <summary>
-    /// Polls cod.exe's sockets and classifies them:
-    ///  - Sustained UDP peers on CoD game ports  => GAME_SERVER_CONNECTED/DISCONNECTED
-    ///  - TCP peers (Demonware/Akamai/AWS/etc.)   => SERVICE_CONNECTED/DISCONNECTED
+    /// Polls the game process's sockets and classifies them:
+    ///  - Sustained UDP peers on the configured game ports => GAME_SERVER_CONNECTED/DISCONNECTED
+    ///  - TCP peers (backend, CDN, cloud, ...)              => SERVICE_CONNECTED/DISCONNECTED
     /// Game-server candidates are confirmed only after they persist for several polls, and
     /// enriched with local MaxMind geo + an ICMP ping. UDP remotes come from the ETW source
     /// (the connection table cannot supply them).
@@ -130,9 +130,9 @@ namespace GameHelper.Core.Monitors
         }
 
         // Derive match phase from the LIVE per-poll throughput (not the one-shot CONNECTED event,
-        // which fires before the gameplay server ramps). A real match runs on a single sustained
-        // high-traffic server, so: inMatch = any announced game server is at/above Min throughput
-        // (the gameplay server) OR two+ game servers are connected (the "both signals" rule).
+        // which fires before the gameplay server ramps): inMatch = any announced game server is
+        // at/above Min throughput (the gameplay server) OR at least MatchMinGameServers game servers
+        // are connected (opt-in per profile; 0 disables it).
         private void UpdateMatchSignal()
         {
             if (_match == null) return;
@@ -143,7 +143,8 @@ namespace GameHelper.Core.Monitors
                 total++;
                 if (_cfg.GameServerMinBytesPerSec <= 0 || t.PeakRateBps >= _cfg.GameServerMinBytesPerSec) gameplay++;
             }
-            _match.Update(total, gameplay >= 1 || total >= 2);
+            int minServers = _cfg.MatchMinGameServers;
+            _match.Update(total, gameplay >= 1 || (minServers > 0 && total >= minServers));
         }
 
         private void Touch(string key, string ip, int port, string proto, bool isGameCandidate, long sent, long recv)
@@ -190,11 +191,11 @@ namespace GameHelper.Core.Monitors
             {
                 // Announce a candidate that PERSISTS and either carries real traffic (>= Traffic) or is
                 // on a known game-server port AND carries ANY traffic at all. A port-listed peer
-                // (:44998) counts below the Traffic threshold so the low-traffic pre-game/lobby server
-                // still registers as a game server (needed for the 2-server "match started" phase) —
-                // but it must move real packets (peak > 0). Warzone holds a POOL of :44998 relays that
-                // persist for seconds at exactly 0 kb/s (handshake only, no sustained packets); those
-                // must NOT count or they inflate the server count and fake a match. Peers classified
+                // counts below the Traffic threshold so a low-traffic pre-game/lobby server still
+                // registers as a game server (needed for the MatchMinGameServers rule) — but it must
+                // move real packets (peak > 0). Some games hold a pool of relays on that port that
+                // persist for seconds at exactly 0 kb/s (handshake only); those must NOT count or
+                // they inflate the server count and fake a match. Peers classified
                 // game (isGame) flip in-match; lower non-port ones still log as a SERVICE. matchOk lets
                 // a profile require in-match first.
                 bool persisted = t.SeenPolls >= _cfg.GameServerConfirmPolls;

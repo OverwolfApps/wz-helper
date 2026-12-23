@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Text.RegularExpressions;
 using GameHelper.Core.Config;
-using Region = WarzoneHelper.Game.Region;
+using Region = GameHelper.Core.Screen.Region; // not System.Drawing.Region
 
 using GameHelper.Core.Screen;
 namespace WarzoneHelper.Game

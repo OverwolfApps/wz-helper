@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,8 +9,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using GameHelper.Core;
 using GameHelper.Core.Config;
-using WarzoneHelper.Game;
+using GameHelper.Core.Screen;
+using Region = GameHelper.Core.Screen.Region;
 
 namespace GameHelper.RegionEditor
 {
@@ -27,7 +30,9 @@ namespace GameHelper.RegionEditor
         public static void Main()
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            app.Run(new EditorWindow());
+            // The game profile is chosen here, like in the console host; the editor itself only
+            // knows IScreenRegionConfig.
+            app.Run(new EditorWindow(new WarzoneHelper.Game.WarzoneProfile()));
         }
     }
 
@@ -42,17 +47,19 @@ namespace GameHelper.RegionEditor
         };
 
         readonly string _configPath;
-        readonly WarzoneConfig _cfg;
+        readonly IGameProfile _profile;
+        readonly IScreenRegionConfig _cfg;
         readonly Canvas _canvas = new Canvas();
         readonly Image _backdrop = new Image { Stretch = Stretch.Fill, Opacity = 1.0 };
         readonly List<Box> _boxes = new List<Box>();
         readonly TextBlock _status = new TextBlock { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
         Box _selected;
 
-        public EditorWindow()
+        public EditorWindow(IGameProfile profile)
         {
-            _configPath = HelperConfig.DefaultConfigPath("warzone");
-            _cfg = (WarzoneConfig)HelperConfig.LoadOrCreate(_configPath, () => new WarzoneConfig());
+            _profile = profile;
+            _configPath = HelperConfig.DefaultConfigPath(profile.Name);
+            _cfg = LoadRegionConfig();
 
             Title = "Game Helper — Region Editor";
             WindowStyle = WindowStyle.None;
@@ -123,15 +130,23 @@ namespace GameHelper.RegionEditor
 
         void SetStatus(string s) => _status.Text = "   " + s + "   ";
 
-        // Reflection over ScreenRegions so every Region property is editable automatically.
-        static IEnumerable<PropertyInfo> RegionProps() =>
-            typeof(ScreenRegions).GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        IScreenRegionConfig LoadRegionConfig()
+        {
+            var cfg = HelperConfig.LoadOrCreate(_configPath, _profile.CreateDefaultConfig);
+            return cfg as IScreenRegionConfig
+                ?? throw new InvalidOperationException($"The '{_profile.Name}' profile has no editable screen regions.");
+        }
+
+        // Reflection over the regions object so every Region property is editable automatically.
+        IEnumerable<PropertyInfo> RegionProps() =>
+            _cfg.RegionSet.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.PropertyType == typeof(Region) && p.CanWrite);
 
         void _cfg_ReloadInto()
         {
-            var fresh = (WarzoneConfig)HelperConfig.LoadOrCreate(_configPath, () => new WarzoneConfig());
+            var fresh = LoadRegionConfig();
             foreach (var p in RegionProps())
-                p.SetValue(_cfg.Regions, p.GetValue(fresh.Regions));
+                p.SetValue(_cfg.RegionSet, p.GetValue(fresh.RegionSet));
         }
 
         void Rebuild()
@@ -141,9 +156,9 @@ namespace GameHelper.RegionEditor
             int i = 0;
             foreach (var p in RegionProps())
             {
-                var region = (Region)p.GetValue(_cfg.Regions);
+                var region = (Region)p.GetValue(_cfg.RegionSet);
                 if (region == null) continue;
-                var box = new Box(this, p.Name, region, ScreenRegions.UsesSafeArea(p.Name), Palette[i % Palette.Length]);
+                var box = new Box(this, p.Name, region, _cfg.UsesSafeArea(p.Name), Palette[i % Palette.Length]);
                 _boxes.Add(box);
                 _canvas.Children.Add(box.Root);
                 i++;
@@ -182,7 +197,7 @@ namespace GameHelper.RegionEditor
         void Save()
         {
             // Only the "Regions" block is rewritten; the rest of the file (comments included) stays.
-            try { RegionSettings.Save(_configPath, _cfg.Regions); SetStatus("saved → " + _configPath); }
+            try { RegionSettings.Save(_configPath, _cfg.RegionSet, _cfg.RegionSectionName); SetStatus("saved → " + _configPath); }
             catch (Exception ex) { SetStatus("save error: " + ex.Message); }
         }
     }

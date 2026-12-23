@@ -6,8 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using GameHelper.Core;
+using GameHelper.Core.Monitors;
 using GameHelper.Core.Native;
-using WarzoneHelper.Game;
 
 namespace GameHelper.ConsoleHost
 {
@@ -24,7 +24,7 @@ namespace GameHelper.ConsoleHost
         private Control _invoker;
         private NotifyIcon _icon;
         private LogWindow _console;
-        private ToolStripMenuItem _consoleItem, _soundItem;
+        private ToolStripMenuItem _consoleItem;
 
         public TrayApp(ConsoleRunner.RunnerHost host, LogBuffer buffer, string[] args)
         {
@@ -38,8 +38,6 @@ namespace GameHelper.ConsoleHost
         }
 
         private string Title => $"Game Helper ({_host.Core.Profile.Name})";
-
-        private SoundCueMonitor Sounds => _host.Core.Monitors.OfType<SoundCueMonitor>().FirstOrDefault();
 
         private void RunUi()
         {
@@ -59,14 +57,20 @@ namespace GameHelper.ConsoleHost
 
             _consoleItem = new ToolStripMenuItem("Toggle Console") { CheckOnClick = true };
             _consoleItem.CheckedChanged += (s, e) => ShowConsole(_consoleItem.Checked);
-            _soundItem = new ToolStripMenuItem("Sound cues") { CheckOnClick = true };
-            _soundItem.Click += (s, e) => Sounds?.SetEnabled(_soundItem.Checked, "tray");
+            // One checkbox per monitor the profile lets the user switch (e.g. Warzone's sound cues).
+            var toggles = _host.Core.Monitors.OfType<IToggleableMonitor>()
+                .Select(m =>
+                {
+                    var item = new ToolStripMenuItem(m.DisplayName) { CheckOnClick = true, Tag = m };
+                    item.Click += (s, e) => m.SetEnabled(item.Checked, "tray");
+                    return item;
+                }).ToList();
 
             var menu = new ContextMenuStrip();
             menu.Items.Add(new ToolStripMenuItem(Title) { Enabled = false });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_consoleItem);
-            menu.Items.Add(_soundItem);
+            foreach (var t in toggles) menu.Items.Add(t);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Open settings", null, (s, e) => Open(_host.ConfigPath));
             menu.Items.Add("Open log", null, (s, e) => Open(_host.DiagLogPath));
@@ -77,9 +81,7 @@ namespace GameHelper.ConsoleHost
             menu.Items.Add("Exit", null, (s, e) => _host.RequestStop());
             menu.Opening += (s, e) =>
             {
-                var snd = Sounds;
-                _soundItem.Visible = snd != null;
-                if (snd != null) _soundItem.Checked = snd.Enabled;
+                foreach (var t in toggles) t.Checked = ((IToggleableMonitor)t.Tag).Enabled;
                 _consoleItem.Checked = _console != null && _console.Visible;
             };
 

@@ -9,7 +9,7 @@ using Microsoft.Diagnostics.Tracing.Session;
 namespace GameHelper.Core.Net
 {
     /// <summary>
-    /// Uses an ETW kernel network trace to observe cod.exe's UDP packets and thereby learn the
+    /// Uses an ETW kernel network trace to observe the game process's UDP packets and thereby learn the
     /// real remote endpoints the connection table hides. Requires an elevated (admin) process.
     /// Falls back gracefully (Available=false) if the session can't be created.
     /// </summary>
@@ -34,7 +34,7 @@ namespace GameHelper.Core.Net
             _pids = pidProvider;
             _log = log;
             _stopping = false;
-            _thread = new Thread(RunLoop) { IsBackground = true, Name = "wzh-etw" };
+            _thread = new Thread(RunLoop) { IsBackground = true, Name = "gamehelper-etw" };
             _thread.Start();
         }
 

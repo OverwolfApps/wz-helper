@@ -22,7 +22,7 @@ namespace GameHelper.Core.Net
 
     /// <summary>
     /// Enumerates per-process TCP/UDP endpoints via the IP Helper API
-    /// (GetExtendedTcpTable / GetExtendedUdpTable), so we can map cod.exe's PID to its sockets.
+    /// (GetExtendedTcpTable / GetExtendedUdpTable), so we can map the game process's PID to its sockets.
     /// </summary>
     public static class ConnectionTable
     {

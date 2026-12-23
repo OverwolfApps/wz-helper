@@ -1,10 +1,11 @@
+﻿using GameHelper.Core.Screen;
 using System;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
 using WarzoneHelper.Game;
 using Xunit;
-using Region = WarzoneHelper.Game.Region;
+using Region = GameHelper.Core.Screen.Region;
 
 namespace GameHelper.Tests
 {

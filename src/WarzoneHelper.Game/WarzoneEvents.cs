@@ -41,7 +41,7 @@ namespace WarzoneHelper.Game
 
         // Health disabled (unreliable, unused):
         // public static readonly EventDef HealthChanged = new EventDef(
-        //     EventNames.HealthChanged, EventSource.ScreenCv, "Health bar fill changed.",
+        //     WarzoneEventNames.HealthChanged, EventSource.ScreenCv, "Health bar fill changed.",
         //     F("health", "number", "0..1 fill fraction"), F("previous", "number", "prior fraction"));
 
         public static readonly EventDef MatchWon = new EventDef(
@@ -51,43 +51,43 @@ namespace WarzoneHelper.Game
             SoundCueMonitor.MatchLostEvent, EventSource.ScreenCv, "End-of-match DEFEAT banner detected.");
 
         public static readonly EventDef PlayerDead = new EventDef(
-            EventNames.PlayerDead, EventSource.ScreenCv, "Local player death detected (red banner).");
+            WarzoneEventNames.PlayerDead, EventSource.ScreenCv, "Local player death detected (red banner).");
 
         public static readonly EventDef Deployed = new EventDef(
-            EventNames.Deployed, EventSource.ScreenCv, "Deploy/parachute prompt detected.");
+            WarzoneEventNames.Deployed, EventSource.ScreenCv, "Deploy/parachute prompt detected.");
 
         public static readonly EventDef GameStateChanged = new EventDef(
-            EventNames.GameStateChanged, EventSource.ScreenCv, "The high-fidelity OCR game state changed.",
+            WarzoneEventNames.GameStateChanged, EventSource.ScreenCv, "The high-fidelity OCR game state changed.",
             F("state", "string", "new game state enum value"), F("previous", "string", "prior game state enum value"));
 
         public static readonly EventDef LobbyIdChanged = new EventDef(
-            EventNames.LobbyIdChanged, EventSource.ScreenCv, "The ~19-digit lobby/session id changed (confidence-gated).",
+            WarzoneEventNames.LobbyIdChanged, EventSource.ScreenCv, "The ~19-digit lobby/session id changed (confidence-gated).",
             F("lobbyId", "string", "new lobby id"), F("previous", "string", "prior lobby id"));
 
         public static readonly EventDef ChatMessage = new EventDef(
-            EventNames.ChatMessage, EventSource.ScreenCv, "An in-game chat message (confidence-gated).",
+            WarzoneEventNames.ChatMessage, EventSource.ScreenCv, "An in-game chat message (confidence-gated).",
             F("channel", "string", "MATCH/PARTY/SQUAD/ALL"),
             F("name", "string", "sender name"),
             F("text", "string", "message text"));
 
         public static readonly EventDef PartyListChanged = new EventDef(
-            EventNames.PartyListChanged, EventSource.ScreenCv, "Your party/squad panel membership changed.",
+            WarzoneEventNames.PartyListChanged, EventSource.ScreenCv, "Your party/squad panel membership changed.",
             F("members", "object[]", "[{name, level, group}]"),
             F("count", "int", "member count"),
             F("selfIndex", "int", "index of you, or -1"));
 
         public static readonly EventDef MatchListChanged = new EventDef(
-            EventNames.MatchListChanged, EventSource.ScreenCv, "The full lobby/match player list changed.",
+            WarzoneEventNames.MatchListChanged, EventSource.ScreenCv, "The full lobby/match player list changed.",
             F("members", "object[]", "[{name, level, group}]"),
             F("count", "int", "member count"),
             F("selfIndex", "int", "index of you, or -1"));
 
         public static readonly EventDef SpectatingPlayer = new EventDef(
-            EventNames.SpectatingPlayer, EventSource.ScreenCv, "Spectating panel while dead.",
+            WarzoneEventNames.SpectatingPlayer, EventSource.ScreenCv, "Spectating panel while dead.",
             F("name", "string", "spectated player"), F("id", "string", "#id suffix"));
 
         public static readonly EventDef PerfStats = new EventDef(
-            EventNames.PerfStats, EventSource.ScreenCv, "Perf/telemetry overlay values (throttled ~1/3s).",
+            WarzoneEventNames.PerfStats, EventSource.ScreenCv, "Perf/telemetry overlay values (throttled ~1/3s).",
             F("fps", "int", "frames per second"),
             F("latencyMs", "int", "network latency"),
             F("gameLatencyMs", "int", "ping to the match server"),
@@ -103,7 +103,7 @@ namespace WarzoneHelper.Game
         #endregion
 
         public static readonly EventDef GameVersionChanged = new EventDef(
-            EventNames.GameVersionChanged, EventSource.ScreenCv,
+            WarzoneEventNames.GameVersionChanged, EventSource.ScreenCv,
             "The on-screen build/version watermark changed (confidence-gated on the WHOLE token) — " +
             "i.e. the game updated. Split into named parts; each is best-effort.",
             F("raw", "string", "the whole watermark token"),
@@ -117,7 +117,7 @@ namespace WarzoneHelper.Game
             F("previous", "string", "prior raw token, or null on first read"));
 
         public static readonly EventDef PlayerInspected = new EventDef(
-            EventNames.PlayerInspected, EventSource.ScreenCv, "Inspect-player panel details.",
+            WarzoneEventNames.PlayerInspected, EventSource.ScreenCv, "Inspect-player panel details.",
             F("activisionId", "string", "Activision id"),
             F("level", "int", "level"),
             F("rank", "string", "ranked tier"),
@@ -125,17 +125,17 @@ namespace WarzoneHelper.Game
             F("input", "string", "input device"));
 
         public static readonly EventDef KillfeedEntry = new EventDef(
-            EventNames.KillfeedEntry, EventSource.ScreenCv, "A killfeed or event-log line. Kill: {killer, victim}. Event-log: {player, event}.",
+            WarzoneEventNames.KillfeedEntry, EventSource.ScreenCv, "A killfeed or event-log line. Kill: {killer, victim}. Event-log: {player, event}.",
             F("killer", "string", "killer name (kill line)"),
             F("victim", "string", "victim name (kill line)"),
             F("player", "string", "subject (event-log line)"),
             F("event", "string", "disconnected | banned | ... (event-log line)"));
 
         public static readonly EventDef PlayerJoined = new EventDef(
-            EventNames.PlayerJoined, EventSource.ScreenCv, "A player entered the active roster (confidence-confirmed).", Player());
+            WarzoneEventNames.PlayerJoined, EventSource.ScreenCv, "A player entered the active roster (confidence-confirmed).", Player());
         public static readonly EventDef PlayerChanged = new EventDef(
-            EventNames.PlayerChanged, EventSource.ScreenCv, "A tracked player attribute changed.", Player());
+            WarzoneEventNames.PlayerChanged, EventSource.ScreenCv, "A tracked player attribute changed.", Player());
         public static readonly EventDef PlayerLeft = new EventDef(
-            EventNames.PlayerLeft, EventSource.ScreenCv, "A player dropped from the active roster (cache kept).", Player());
+            WarzoneEventNames.PlayerLeft, EventSource.ScreenCv, "A player dropped from the active roster (cache kept).", Player());
     }
 }
