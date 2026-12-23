@@ -95,6 +95,11 @@ namespace WarzoneHelper.Game
         /// <summary>What is switched on <see cref="SoundMuteBus"/> while a sound plays: "Mute" mutes it
         /// (set to 1), a bus name such as "B1" stops it routing to that bus (set to 0). Restored after.</summary>
         public string SoundMuteParam { get; set; } = "B1";
+        /// <summary>Extra Voicemeeter parameters set while a sound plays and put back afterwards, e.g.
+        /// route the recorder to B1 and not to B2. Only values that differ are changed and restored.</summary>
+        [Newtonsoft.Json.JsonProperty(ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace)]
+        public System.Collections.Generic.Dictionary<string, float> SoundPlaybackParams { get; set; } =
+            new System.Collections.Generic.Dictionary<string, float> { ["Recorder.B1"] = 1, ["Recorder.B2"] = 0 };
         /// <summary>Key held while the recorder starts (push-to-talk).</summary>
         public char SoundHoldKey { get; set; } = 'Y';
         /// <summary>Time the key is held before the sound starts, in ms.</summary>

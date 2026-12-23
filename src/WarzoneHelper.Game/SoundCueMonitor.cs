@@ -74,6 +74,7 @@ namespace WarzoneHelper.Game
             _cfg.SoundCues = fresh.SoundCues;
             _cfg.SoundMuteBus = fresh.SoundMuteBus;
             _cfg.SoundMuteParam = fresh.SoundMuteParam;
+            _cfg.SoundPlaybackParams = fresh.SoundPlaybackParams;
             _cfg.SoundHoldKey = fresh.SoundHoldKey;
             _cfg.SoundKeyLeadMs = fresh.SoundKeyLeadMs;
             _cfg.SoundKeyHoldMs = fresh.SoundKeyHoldMs;
@@ -183,7 +184,21 @@ namespace WarzoneHelper.Game
                 // Remember the state first, so a mic you cut yourself stays cut afterwards.
                 var before = vm.Get(param);
                 bool alreadyCut = isMute ? before >= 0.5f : before < 0.5f;
-                if (!alreadyCut) { vm.Run($"{param}={cut};"); Voicemeeter.PendingRestore = $"{param}={restore};"; }
+                var set = new StringBuilder();
+                var undo = new StringBuilder();
+                if (!alreadyCut) { set.Append($"{param}={cut};"); undo.Append($"{param}={restore};"); }
+                // Extra playback routing (e.g. recorder to B1, not B2); only what differs is changed.
+                if (_cfg.SoundPlaybackParams != null)
+                    foreach (var kv in _cfg.SoundPlaybackParams)
+                    {
+                        var name = kv.Key?.Trim();
+                        if (string.IsNullOrEmpty(name)) continue;
+                        var old = vm.Get(name);
+                        if (Math.Abs(old - kv.Value) < 0.001f) continue;
+                        set.Append(FormattableString.Invariant($"{name}={kv.Value};"));
+                        undo.Append(FormattableString.Invariant($"{name}={old};"));
+                    }
+                if (set.Length > 0) { vm.Run(set.ToString()); Voicemeeter.PendingRestore = undo.ToString(); }
                 try
                 {
                     // The key (push-to-talk) is pressed SoundKeyLeadMs before the sound starts and
@@ -202,7 +217,7 @@ namespace WarzoneHelper.Game
                 }
                 finally
                 {
-                    if (!alreadyCut) { vm.Run($"{param}={restore};"); Voicemeeter.PendingRestore = null; }
+                    if (undo.Length > 0) { vm.Run(undo.ToString()); Voicemeeter.PendingRestore = null; }
                 }
             }
         }
