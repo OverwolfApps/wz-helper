@@ -57,9 +57,7 @@ namespace GameHelper.ConsoleHost
             menu.Items.Add(_soundItem);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Open settings", null, (s, e) => Open(_host.ConfigPath));
-            menu.Items.Add("Open settings folder", null, (s, e) => OpenFolder(_host.ConfigPath));
             menu.Items.Add("Open log", null, (s, e) => Open(_host.DiagLogPath));
-            menu.Items.Add("Open log folder", null, (s, e) => OpenFolder(_host.DiagLogPath ?? _host.EventLogPath));
             var editor = RegionEditorPath();
             if (editor != null) menu.Items.Add("Region editor", null, (s, e) => Open(editor));
             menu.Items.Add(new ToolStripSeparator());
@@ -143,15 +141,16 @@ namespace GameHelper.ConsoleHost
         private void Open(string path)
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) { Balloon($"Not found: {path}"); return; }
-            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            // The helper usually runs elevated (ETW), and a direct ShellExecute would start the editor
+            // elevated too. explorer.exe hands the open over to the user's already running, unelevated
+            // shell, so the file opens with normal user rights in the default app.
+            try
+            {
+                Process.Start(new ProcessStartInfo(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
+                    $"\"{path}\"") { UseShellExecute = false });
+            }
             catch (Exception ex) { Balloon(ex.Message); }
-        }
-
-        private void OpenFolder(string file)
-        {
-            var dir = string.IsNullOrEmpty(file) ? null : Path.GetDirectoryName(file);
-            if (dir == null || !Directory.Exists(dir)) { Balloon($"Not found: {dir}"); return; }
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
         }
 
         private void Balloon(string text) => _icon.ShowBalloonTip(3000, Title, text, ToolTipIcon.Warning);
