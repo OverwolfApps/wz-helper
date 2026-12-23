@@ -113,6 +113,11 @@ namespace GameHelper.Core.Config
         public bool EnableLogWatch { get; set; } = true;
         public bool EnableWindowWatcher { get; set; } = true;
 
+        // --- Tray ---
+        /// <summary>Tray icon: an .ico file, or an .exe/.dll whose icon is used. Environment variables
+        /// are expanded; empty or missing falls back to the helper's own icon.</summary>
+        public string TrayIcon { get; set; } = "";
+
         // --- WebSocket server (agent -> Overwolf app UI) ---
         public bool EnableWebSocket { get; set; } = true;
         public string WebSocketHost { get; set; } = "127.0.0.1";

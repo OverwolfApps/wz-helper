@@ -75,7 +75,7 @@ namespace GameHelper.ConsoleHost
 
             _icon = new NotifyIcon
             {
-                Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application,
+                Icon = LoadIcon(),
                 Text = Title.Length > 63 ? Title.Substring(0, 63) : Title,
                 ContextMenuStrip = menu,
                 Visible = true,
@@ -88,6 +88,25 @@ namespace GameHelper.ConsoleHost
             Application.Run(_context);
             _icon.Visible = false;
             _icon.Dispose();
+        }
+
+        /// <summary>The icon from the TrayIcon setting (.ico, or an .exe/.dll's icon), else our own.</summary>
+        private Icon LoadIcon()
+        {
+            var path = Environment.ExpandEnvironmentVariables(_host.Core.Config.TrayIcon ?? "").Trim().Trim('"');
+            if (path.Length > 0)
+            {
+                try
+                {
+                    if (File.Exists(path))
+                        return path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)
+                            ? new Icon(path, SystemInformation.SmallIconSize)
+                            : Icon.ExtractAssociatedIcon(path);
+                    _host.Core.Bus.Log($"[tray] TrayIcon not found: {path}");
+                }
+                catch (Exception ex) { _host.Core.Bus.Log($"[tray] TrayIcon unusable ({path}): {ex.Message}"); }
+            }
+            return Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         }
 
         private void ShowConsole(bool show)
