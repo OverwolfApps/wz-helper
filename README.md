@@ -120,15 +120,15 @@ elevated** — the agent already is.
 
 ### WebSocket protocol
 
-Text frames, one JSON object each. Configure via `core.websocket` in settings.jsonc.
+Text frames, one JSON object each. Configure via `Core.WebSocket` in settings.jsonc.
 
 ### Settings
 
 `%APPDATA%\GameHelper\warzone\settings.jsonc`, nested by origin and then by feature:
-`"core"` holds the generic GameHelper settings (`process`, `logwatch`, `network` with `gameServer` /
-`vpn` / `geoip`, `status`, `screen` with `ocr`, `players`, `tray`, `websocket`, `logging`), and
-`"warzone"` the profile's own (`players`, `screen` with `Regions`, `launcher`, `sound` with
-`voicemeeter`, `orbolay`). Older flat files still load. The grouping is declared per config class
+`"Core"` holds the generic GameHelper settings (`Process`, `LogWatch`, `Network` with `GameServer` /
+`Vpn` / `GeoIp`, `Status`, `Screen` with `Ocr`, `Players`, `Tray`, `WebSocket`, `Logging`), and
+`"Warzone"` the profile's own (`Players`, `Screen` with `Regions`, `Launcher`, `Sound` with
+`Voicemeeter`, `Orbolay`). Every key is PascalCase. Older flat files still load. The grouping is declared per config class
 in its `SettingsGroups` table (`GameHelper.Core.Config.SettingsLayout`).
 
 | Direction | Message |

@@ -9,7 +9,7 @@ namespace WarzoneHelper.Game
     /// cache). Serialized as the whole per-game settings file, so every generic knob is tunable
     /// per game too.
     /// </summary>
-    [SettingsSection("warzone")]
+    [SettingsSection("Warzone")]
     public sealed class WarzoneConfig : HelperConfig, IScreenRegionConfig
     {
         public WarzoneConfig()
@@ -80,12 +80,12 @@ namespace WarzoneHelper.Game
         internal static readonly System.Collections.Generic.Dictionary<string, string[]> SettingsGroups =
             new System.Collections.Generic.Dictionary<string, string[]>
             {
-                ["players"] = new[] { nameof(PlayerSelfName), nameof(PlayerCacheFile), nameof(PlayerFuzzyThreshold), nameof(VerifyUsernamesOnline) },
-                ["screen"] = new[] { nameof(DebugDumpOcr), nameof(Regions) },
-                ["launcher"] = new[] { nameof(GameInstallPath), nameof(AutoLaunchGame), nameof(AutoRestartOnCrash), nameof(AutoKillOnHang), nameof(HangKillSeconds) },
-                ["sound"] = new[] { nameof(SoundCues), nameof(SoundToggleKey), nameof(SoundHoldKey), nameof(SoundKeyLeadMs), nameof(SoundKeyHoldMs), nameof(SoundFallbackDurationMs) },
-                ["sound.voicemeeter"] = new[] { nameof(SoundMuteBus), nameof(SoundMuteParam), nameof(SoundPlaybackParams), nameof(VoicemeeterRemoteDll) },
-                ["orbolay"] = new[] { nameof(OrbolayNotifications), nameof(OrbolayTitle), nameof(OrbolayIcon), nameof(OrbolayPort) },
+                ["Players"] = new[] { nameof(PlayerSelfName), nameof(PlayerCacheFile), nameof(PlayerFuzzyThreshold), nameof(VerifyUsernamesOnline) },
+                ["Screen"] = new[] { nameof(DebugDumpOcr), nameof(Regions) },
+                ["Launcher"] = new[] { nameof(GameInstallPath), nameof(AutoLaunchGame), nameof(AutoRestartOnCrash), nameof(AutoKillOnHang), nameof(HangKillSeconds) },
+                ["Sound"] = new[] { nameof(SoundCues), nameof(SoundToggleKey), nameof(SoundHoldKey), nameof(SoundKeyLeadMs), nameof(SoundKeyHoldMs), nameof(SoundFallbackDurationMs) },
+                ["Sound.Voicemeeter"] = new[] { nameof(SoundMuteBus), nameof(SoundMuteParam), nameof(SoundPlaybackParams), nameof(VoicemeeterRemoteDll) },
+                ["Orbolay"] = new[] { nameof(OrbolayNotifications), nameof(OrbolayTitle), nameof(OrbolayIcon), nameof(OrbolayPort) },
             };
         bool IScreenRegionConfig.UsesSafeArea(string regionName) => ScreenRegions.UsesSafeArea(regionName);
 

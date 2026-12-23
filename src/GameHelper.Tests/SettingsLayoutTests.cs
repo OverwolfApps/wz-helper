@@ -11,11 +11,11 @@ namespace GameHelper.Tests
         public void NestedFile_SeparatesCoreFromGameSettings()
         {
             var doc = JObject.Parse(new WarzoneConfig().ToNestedJson());
-            Assert.Equal(1000, (int)doc["core"]["network"]["NetworkPollMs"]);
-            Assert.Equal(2, (int)doc["core"]["network"]["gameServer"]["MatchMinGameServers"]);
-            Assert.NotNull(doc["warzone"]["sound"]["SoundCues"]);
-            Assert.NotNull(doc["warzone"]["sound"]["voicemeeter"]["VoicemeeterRemoteDll"]);
-            Assert.NotNull(doc["warzone"]["screen"]["Regions"]["EndBanner"]);
+            Assert.Equal(1000, (int)doc["Core"]["Network"]["NetworkPollMs"]);
+            Assert.Equal(2, (int)doc["Core"]["Network"]["GameServer"]["MatchMinGameServers"]);
+            Assert.NotNull(doc["Warzone"]["Sound"]["SoundCues"]);
+            Assert.NotNull(doc["Warzone"]["Sound"]["Voicemeeter"]["VoicemeeterRemoteDll"]);
+            Assert.NotNull(doc["Warzone"]["Screen"]["Regions"]["EndBanner"]);
             Assert.Null(doc["NetworkPollMs"]); // nothing left at the top level
         }
 
@@ -40,7 +40,7 @@ namespace GameHelper.Tests
         [Fact]
         public void RegionsPath_IsNested()
         {
-            Assert.Equal("warzone.screen.Regions", SettingsLayout.For(typeof(WarzoneConfig)).PathOf(nameof(WarzoneConfig.Regions)));
+            Assert.Equal("Warzone.Screen.Regions", SettingsLayout.For(typeof(WarzoneConfig)).PathOf(nameof(WarzoneConfig.Regions)));
         }
     }
 }

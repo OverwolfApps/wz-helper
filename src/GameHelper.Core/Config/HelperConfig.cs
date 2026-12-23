@@ -185,7 +185,7 @@ namespace GameHelper.Core.Config
         /// (or wrote), so the live reload watches the same file. Null when none was loaded.</summary>
         public static string LastLoadedPath { get; private set; }
 
-        /// <summary>Parse JSONC text (nested "core"/game-section layout, or the older flat one) into
+        /// <summary>Parse JSONC text (nested "Core"/game-section layout, or the older flat one) into
         /// the given config type.</summary>
         public static HelperConfig Parse(string text, Type type)
         {
@@ -201,35 +201,35 @@ namespace GameHelper.Core.Config
                 .ToString(Formatting.Indented);
 
         /// <summary>Which settings group each Core property is written under (see SettingsLayout).
-        /// Unlisted properties sit directly under "core".</summary>
+        /// Unlisted properties sit directly under "Core".</summary>
         internal static readonly Dictionary<string, string[]> SettingsGroups = new Dictionary<string, string[]>
         {
-            ["process"] = new[] { nameof(GameProcessNames), nameof(EnableWindowWatcher) },
-            ["logwatch"] = new[] { nameof(EnableLogWatch), nameof(WatchPaths), nameof(WatchFilters), nameof(WatchDebounceMs), nameof(LogLinePatterns) },
-            ["network"] = new[]
+            ["Process"] = new[] { nameof(GameProcessNames), nameof(EnableWindowWatcher) },
+            ["LogWatch"] = new[] { nameof(EnableLogWatch), nameof(WatchPaths), nameof(WatchFilters), nameof(WatchDebounceMs), nameof(LogLinePatterns) },
+            ["Network"] = new[]
             {
                 nameof(EnableNetwork), nameof(NetworkPollMs), nameof(GameUdpPorts), nameof(GameUdpPortRangeStart),
                 nameof(GameUdpPortRangeEnd), nameof(ResolvePing), nameof(PingTimeoutMs),
             },
-            ["network.gameServer"] = new[]
+            ["Network.GameServer"] = new[]
             {
                 nameof(GameServerPorts), nameof(GameServerConfirmPolls), nameof(GameServerDropPolls),
                 nameof(GameServerRequireInMatch), nameof(GameServerMinBytesPerSec), nameof(GameServerTrafficBytesPerSec),
                 nameof(MatchMinGameServers),
             },
-            ["network.vpn"] = new[]
+            ["Network.Vpn"] = new[]
             {
                 nameof(VpnPingThresholdMs), nameof(VpnDistanceKmThreshold), nameof(HomeLatitude), nameof(HomeLongitude),
                 nameof(AutoResolveHome), nameof(PublicIpUrl),
             },
-            ["network.geoip"] = new[] { nameof(GeoDbDir), nameof(AutoDownloadGeoDb) },
-            ["status"] = new[] { nameof(EnableStatusApi), nameof(StatusPollMs), nameof(StatusApiUrl), nameof(HttpHeaders), nameof(StatusGameTitles) },
-            ["screen"] = new[] { nameof(EnableScreen), nameof(ScreenPollMs), nameof(SelfCapture), nameof(CaptureExcludeTitles) },
-            ["screen.ocr"] = new[] { nameof(TesseractDataDir), nameof(OcrGrayscaleByValue), nameof(ConfidenceEstablish), nameof(ConfidenceOverturn) },
-            ["players"] = new[] { nameof(MatchSessionGraceSec), nameof(PlayerRetainSec) },
-            ["tray"] = new[] { nameof(TrayIcon) },
-            ["websocket"] = new[] { nameof(EnableWebSocket), nameof(WebSocketHost), nameof(WebSocketPort) },
-            ["logging"] = new[] { nameof(EventLogFile), nameof(DiagLogFile), nameof(LogRotateMB) },
+            ["Network.GeoIp"] = new[] { nameof(GeoDbDir), nameof(AutoDownloadGeoDb) },
+            ["Status"] = new[] { nameof(EnableStatusApi), nameof(StatusPollMs), nameof(StatusApiUrl), nameof(HttpHeaders), nameof(StatusGameTitles) },
+            ["Screen"] = new[] { nameof(EnableScreen), nameof(ScreenPollMs), nameof(SelfCapture), nameof(CaptureExcludeTitles) },
+            ["Screen.Ocr"] = new[] { nameof(TesseractDataDir), nameof(OcrGrayscaleByValue), nameof(ConfidenceEstablish), nameof(ConfidenceOverturn) },
+            ["Players"] = new[] { nameof(MatchSessionGraceSec), nameof(PlayerRetainSec) },
+            ["Tray"] = new[] { nameof(TrayIcon) },
+            ["WebSocket"] = new[] { nameof(EnableWebSocket), nameof(WebSocketHost), nameof(WebSocketPort) },
+            ["Logging"] = new[] { nameof(EventLogFile), nameof(DiagLogFile), nameof(LogRotateMB) },
         };
 
         /// <summary>Load the JSONC config (comments allowed), writing a commented default if missing.
@@ -269,7 +269,7 @@ namespace GameHelper.Core.Config
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             const string header =
                 "// Game Helper settings (JSONC — // and /* */ comments are allowed).\n" +
-                "// \"core\" holds the generic helper's settings, the next section the game profile's own.\n" +
+                "// \"Core\" holds the generic helper's settings, the next section the game profile's own.\n" +
                 "// Delete this file to regenerate defaults. Screen region coordinates are normalized\n" +
                 "// fractions of the game frame.\n";
             File.WriteAllText(path, header + ToNestedJson());

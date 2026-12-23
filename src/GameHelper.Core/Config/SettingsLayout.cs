@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 namespace GameHelper.Core.Config
 {
     /// <summary>Names the settings.jsonc section a derived config's own settings live in
-    /// (e.g. "warzone"). Core's settings always live under "core".</summary>
+    /// (e.g. "Warzone"). Core's settings always live under "Core".</summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = false)]
     public sealed class SettingsSectionAttribute : Attribute
     {
@@ -17,7 +17,7 @@ namespace GameHelper.Core.Config
 
     /// <summary>
     /// Maps a config class's flat properties to the nested settings.jsonc layout:
-    /// <code>{ "core": { "network": { "NetworkPollMs": 1000, ... }, ... }, "warzone": { "sound": { ... } } }</code>
+    /// <code>{ "Core": { "Network": { "NetworkPollMs": 1000, ... }, ... }, "Warzone": { "Sound": { ... } } }</code>
     /// The first level says where a setting comes from (core or the game profile); below it the
     /// settings are grouped by feature. Each class in the config hierarchy declares its groups in a
     /// static <c>SettingsGroups</c> field (group path → property names; a path may contain dots for
@@ -26,7 +26,7 @@ namespace GameHelper.Core.Config
     /// </summary>
     public sealed class SettingsLayout
     {
-        public const string CoreSection = "core";
+        public const string CoreSection = "Core";
         private const string GroupsField = "SettingsGroups";
 
         private readonly Dictionary<string, string[]> _paths = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -50,7 +50,7 @@ namespace GameHelper.Core.Config
             {
                 var section = t == typeof(HelperConfig)
                     ? CoreSection
-                    : t.GetCustomAttribute<SettingsSectionAttribute>()?.Name ?? t.Name.Replace("Config", "").ToLowerInvariant();
+                    : t.GetCustomAttribute<SettingsSectionAttribute>()?.Name ?? t.Name.Replace("Config", "");
                 _sections.Add(section);
 
                 var groups = t.GetField(GroupsField, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
@@ -71,11 +71,11 @@ namespace GameHelper.Core.Config
             }
         }
 
-        /// <summary>Dotted path of a property in the file, e.g. "warzone.screen.Regions".</summary>
+        /// <summary>Dotted path of a property in the file, e.g. "Warzone.Screen.Regions".</summary>
         public string PathOf(string propertyName) =>
             _paths.TryGetValue(propertyName, out var p) ? string.Join(".", p) : propertyName;
 
-        /// <summary>Whether <paramref name="root"/> uses the nested layout (has a "core" or game section).</summary>
+        /// <summary>Whether <paramref name="root"/> uses the nested layout (has a "Core" or game section).</summary>
         public bool IsNested(JObject root) => root.Properties().Any(p => _sections.Contains(p.Name) && p.Value is JObject);
 
         /// <summary>Nested file object → flat object the config class deserializes from. Keys that are
