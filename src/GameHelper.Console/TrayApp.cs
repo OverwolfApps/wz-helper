@@ -142,14 +142,8 @@ namespace GameHelper.ConsoleHost
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) { Balloon($"Not found: {path}"); return; }
             // The helper usually runs elevated (ETW), and a direct ShellExecute would start the editor
-            // elevated too. explorer.exe hands the open over to the user's already running, unelevated
-            // shell, so the file opens with normal user rights in the default app.
-            try
-            {
-                Process.Start(new ProcessStartInfo(
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"),
-                    $"\"{path}\"") { UseShellExecute = false });
-            }
+            // elevated too; the desktop shell opens it with the user's normal rights instead.
+            try { UnelevatedShell.Open(path); }
             catch (Exception ex) { Balloon(ex.Message); }
         }
 
