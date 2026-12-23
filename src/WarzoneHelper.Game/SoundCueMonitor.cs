@@ -115,14 +115,22 @@ namespace WarzoneHelper.Game
             var down = (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0;
             if (down && !_hotkeyWasDown && GameIsForeground())
             {
-                _enabled = !_enabled;
-                _bus.Log($"[sound] Sound cues {(_enabled ? "enabled" : "disabled")} (hotkey).");
+                SetEnabled(!_enabled, "hotkey");
                 // Audible confirmation, since the game is usually fullscreen: high = on, low = off.
-                ThreadPool.QueueUserWorkItem(_ => Console.Beep(_enabled ? 1200 : 500, 120));
-                var state = _enabled ? "on" : "off";
-                _bus.Publish(ToggledEvent, "hotkey", e => e.Data["state"] = state);
+                var on = _enabled;
+                ThreadPool.QueueUserWorkItem(_ => Console.Beep(on ? 1200 : 500, 120));
             }
             _hotkeyWasDown = down;
+        }
+
+        /// <summary>Switches the cues on or off (hotkey, tray menu) and publishes <see cref="ToggledEvent"/>.</summary>
+        public void SetEnabled(bool enabled, string source)
+        {
+            if (_enabled == enabled) return;
+            _enabled = enabled;
+            _bus.Log($"[sound] Sound cues {(enabled ? "enabled" : "disabled")} ({source}).");
+            var state = enabled ? "on" : "off";
+            _bus.Publish(ToggledEvent, source, e => e.Data["state"] = state);
         }
 
         public void Dispose() => Stop();

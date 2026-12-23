@@ -32,6 +32,8 @@ namespace GameHelper.Core
         public EventBus Bus => _bus;
         public HelperConfig Config => _cfg;
         public IGameProfile Profile => _profile;
+        /// <summary>The running monitors (empty before Start), e.g. for a tray menu to reach one.</summary>
+        public IReadOnlyList<IMonitor> Monitors => _monitors;
 
         public HelperCore(HelperConfig cfg, IGameProfile profile)
         {

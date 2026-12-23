@@ -13,7 +13,22 @@ namespace GameHelper.Core
     /// </summary>
     public static class ConsoleRunner
     {
-        public static int Run(IGameProfile profile, string[] args)
+        /// <summary>What a host UI (the tray icon) gets to work with while the helper runs.</summary>
+        public sealed class RunnerHost
+        {
+            public HelperCore Core { get; internal set; }
+            public string ConfigPath { get; internal set; }
+            public string EventLogPath { get; internal set; }
+            public string DiagLogPath { get; internal set; }
+            /// <summary>Stops the helper gracefully, as Ctrl+C does.</summary>
+            public Action RequestStop { get; internal set; }
+        }
+
+        public static int Run(IGameProfile profile, string[] args) => Run(profile, args, null);
+
+        /// <param name="attachUi">Optional host UI started once the helper runs and disposed when it
+        /// stops; skipped with --no-tray.</param>
+        public static int Run(IGameProfile profile, string[] args, Func<RunnerHost, IDisposable> attachUi)
         {
             if (profile == null) throw new ArgumentNullException(nameof(profile));
             string configPath = null;
@@ -26,6 +41,7 @@ namespace GameHelper.Core
                 {
                     case "--config": if (i + 1 < args.Length) configPath = args[++i]; break;
                     case "--quiet": quietLog = true; break;
+                    case "--no-tray": attachUi = null; break;
                     case "--logfile": if (i + 1 < args.Length) logFileOverride = args[++i]; break;
                     case "--no-logfile": disableLogFile = true; break;
                     case "--write-default-config":
@@ -55,6 +71,7 @@ namespace GameHelper.Core
 
             // Resolve the durable event log path: CLI override > config > (disabled).
             RollingFileSink events = null, diag = null;
+            string eventLogPath = null, diagLogPath = null;
             if (!disableLogFile)
             {
                 var eventPath = HelperConfig.ExpandTokens(logFileOverride ?? cfg.EventLogFile);
@@ -67,6 +84,8 @@ namespace GameHelper.Core
                             ?? Path.Combine(Path.GetDirectoryName(eventPath) ?? ".",
                                 Path.GetFileNameWithoutExtension(eventPath) + ".log");
                         diag = new RollingFileSink(diagPath, cfg.LogRotateMB);
+                        eventLogPath = eventPath;
+                        diagLogPath = diagPath;
                         Console.Error.WriteLine($"[log] writing events -> {eventPath}");
                     }
                     catch (Exception ex) { Console.Error.WriteLine($"[log] file logging disabled: {ex.Message}"); }
@@ -127,7 +146,24 @@ namespace GameHelper.Core
 
             Console.Error.WriteLine("Game Helper (standalone). Press Ctrl+C to stop.");
             core.Start();
+            IDisposable ui = null;
+            if (attachUi != null)
+            {
+                try
+                {
+                    ui = attachUi(new RunnerHost
+                    {
+                        Core = core,
+                        ConfigPath = HelperConfig.Expand(configPath),
+                        EventLogPath = eventLogPath,
+                        DiagLogPath = diagLogPath,
+                        RequestStop = stop.Set,
+                    });
+                }
+                catch (Exception ex) { core.Bus.Log($"[tray] could not start: {ex.Message}"); }
+            }
             stop.Wait();
+            try { ui?.Dispose(); } catch { /* the UI must never block shutdown */ }
             core.Stop();               // publishes HELPER_STOPPED
             ws?.Dispose();
             events?.Dispose();
