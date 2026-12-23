@@ -15,6 +15,7 @@ namespace GameHelper.Core
         private readonly long _maxBytes;
         private readonly object _lock = new object();
         private StreamWriter _writer;
+        private bool _rotationBlocked, _disposed;
 
         public RollingFileSink(string path, int maxMb)
         {
@@ -37,8 +38,10 @@ namespace GameHelper.Core
             {
                 try
                 {
+                    if (_disposed) return;
+                    if (_writer == null) Open(); // a reopen after rotation failed earlier: try again
                     _writer.WriteLine(line);
-                    if (_maxBytes > 0 && _writer.BaseStream.Length >= _maxBytes) Rotate();
+                    if (_maxBytes > 0 && !_rotationBlocked && _writer.BaseStream.Length >= _maxBytes) Rotate();
                 }
                 catch { /* never let logging kill the pipeline */ }
             }
@@ -49,19 +52,38 @@ namespace GameHelper.Core
             try
             {
                 _writer.Dispose();
+                _writer = null;
                 var backup = Path.Combine(
                     Path.GetDirectoryName(_path) ?? ".",
                     Path.GetFileNameWithoutExtension(_path) + ".1" + Path.GetExtension(_path));
+                // The helper runs elevated but logs into a user-writable folder: never delete or move
+                // through a planted link (junction/symlink), which could redirect it to a system file.
+                if (IsLink(Path.GetDirectoryName(Path.GetFullPath(_path))) || IsLink(backup) || IsLink(_path))
+                { _rotationBlocked = true; return; } // keep appending to the current file instead
                 if (File.Exists(backup)) File.Delete(backup);
                 File.Move(_path, backup);
             }
             catch { }
-            finally { Open(); }
+            finally
+            {
+                try { if (_writer == null) Open(); } catch { _writer = null; }
+            }
+        }
+
+        private static bool IsLink(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            try
+            {
+                if (!File.Exists(path) && !Directory.Exists(path)) return false;
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch { return true; }
         }
 
         public void Dispose()
         {
-            lock (_lock) { try { _writer?.Dispose(); } catch { } _writer = null; }
+            lock (_lock) { _disposed = true; try { _writer?.Dispose(); } catch { } _writer = null; }
         }
     }
 }

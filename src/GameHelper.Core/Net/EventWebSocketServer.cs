@@ -52,6 +52,9 @@ namespace GameHelper.Core.Net
         private long _seq;
         private readonly object _backlogLock = new object();
         private const int BacklogMax = 500;
+        /// <summary>Largest inbound message (a full-screen JPEG frame as base64 is a few MB).</summary>
+        private const int MaxInboundBytes = 16 * 1024 * 1024;
+        private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(5);
 
         public EventWebSocketServer(string host, int port, Action<string> log,
             Action<string, string> onGep, Action<byte[]> onFrame = null)
@@ -66,18 +69,40 @@ namespace GameHelper.Core.Net
         public void Start()
         {
             _cts = new CancellationTokenSource();
-            _listener = new HttpListener();
-            _listener.Prefixes.Add($"http://{_host}:{_port}/");
+            if (TryListen(logFailure: true)) return;
+            // The port may still be held by a previous instance that is shutting down (tray Restart):
+            // keep retrying for a while instead of running without the socket.
+            var ct = _cts.Token;
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 30 && !ct.IsCancellationRequested; i++)
+                {
+                    try { await Task.Delay(2000, ct).ConfigureAwait(false); } catch { return; }
+                    if (TryListen(logFailure: false)) return;
+                }
+                _log?.Invoke($"[ws] gave up binding {_host}:{_port}.");
+            });
+        }
+
+        private bool TryListen(bool logFailure)
+        {
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://{_host}:{_port}/");
             try
             {
-                _listener.Start();
+                listener.Start();
+                _listener = listener;
                 _log?.Invoke($"[ws] listening on ws://{_host}:{_port}/");
                 Task.Run(() => AcceptLoop(_cts.Token));
+                return true;
             }
             catch (Exception ex)
             {
-                _log?.Invoke($"[ws] failed to start on {_host}:{_port}: {ex.Message} " +
-                             "(needs elevation or a netsh http urlacl reservation).");
+                try { listener.Close(); } catch { }
+                if (logFailure)
+                    _log?.Invoke($"[ws] failed to start on {_host}:{_port}: {ex.Message} " +
+                                 "(needs elevation or a netsh http urlacl reservation; retrying).");
+                return false;
             }
         }
 
@@ -113,7 +138,9 @@ namespace GameHelper.Core.Net
 
         internal static bool IsAllowedOrigin(string origin)
         {
-            if (string.IsNullOrEmpty(origin) || origin == "null") return true;
+            // "null" is what sandboxed iframes and file:// pages send, so it is a web page, not a native client.
+            if (string.IsNullOrEmpty(origin)) return true;
+            if (origin == "null") return false;
             if (origin.StartsWith("overwolf-extension://", StringComparison.OrdinalIgnoreCase)) return true;
             return Uri.TryCreate(origin, UriKind.Absolute, out var u)
                 && (u.Scheme == "http" || u.Scheme == "https")
@@ -145,6 +172,11 @@ namespace GameHelper.Core.Net
                             result = await client.Socket.ReceiveAsync(new ArraySegment<byte>(buffer), ct).ConfigureAwait(false);
                             if (result.MessageType == WebSocketMessageType.Close) return;
                             ms.Write(buffer, 0, result.Count);
+                            if (ms.Length > MaxInboundBytes)
+                            {
+                                _log?.Invoke($"[ws] dropping client: message over {MaxInboundBytes / (1024 * 1024)} MB");
+                                return;
+                            }
                         } while (!result.EndOfMessage);
 
                         if (result.MessageType == WebSocketMessageType.Text)
@@ -250,12 +282,20 @@ namespace GameHelper.Core.Net
         {
             if (client.Socket.State != WebSocketState.Open) return;
             var bytes = Encoding.UTF8.GetBytes(json);
-            await client.SendLock.WaitAsync().ConfigureAwait(false);
+            // A client that stops reading must not stall every later event: give up after a timeout
+            // and drop it (Abort ends its receive loop, which removes it).
+            if (!await client.SendLock.WaitAsync(SendTimeout).ConfigureAwait(false))
+            {
+                try { client.Socket.Abort(); } catch { }
+                return;
+            }
             try
             {
-                await client.Socket.SendAsync(new ArraySegment<byte>(bytes),
-                    WebSocketMessageType.Text, true, CancellationToken.None).ConfigureAwait(false);
+                using (var cts = new CancellationTokenSource(SendTimeout))
+                    await client.Socket.SendAsync(new ArraySegment<byte>(bytes),
+                        WebSocketMessageType.Text, true, cts.Token).ConfigureAwait(false);
             }
+            catch (OperationCanceledException) { try { client.Socket.Abort(); } catch { } }
             catch { /* will be cleaned up by the receive loop */ }
             finally { client.SendLock.Release(); }
         }

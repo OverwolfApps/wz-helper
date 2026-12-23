@@ -299,11 +299,9 @@ namespace WarzoneHelper.Game
             try
             {
                 _bus.Log("[launcher] Starting Battle.net via deep link...");
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "battlenet://game/auks",
-                    UseShellExecute = true
-                });
+                // Through the desktop shell, so Battle.net (and the game it starts) does not inherit
+                // the helper's elevation.
+                GameHelper.Core.Native.UnelevatedShell.Open("battlenet://game/auks");
 
                 // Wait up to 30 seconds for the window to appear and the Play button to become active
                 var end = DateTime.UtcNow + TimeSpan.FromSeconds(30);

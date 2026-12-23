@@ -72,8 +72,14 @@ namespace WarzoneHelper.Game
         private DateTime _resultFiredUtc = DateTime.MinValue;
         /// <summary>A reported result re-arms after this long even if no lobby gap was seen.</summary>
         private static readonly TimeSpan ResultRearmAfter = TimeSpan.FromMinutes(3);
+        /// <summary>A false→true match edge re-arms only when the last result is at least this old.</summary>
+        private static readonly TimeSpan ResultEdgeRearmMin = TimeSpan.FromSeconds(60);
+        private const int BannerClearFramesToRearm = 5;
+        private int _bannerClearFrames;
         private bool _resultRejectLogged;
         private bool _lobbyUiVisible;
+        private int _lobbyUiStreak;
+        private const int LobbyUiConfirmFrames = 3;
         private int _deadStreak;
         private int _deployStreak;
 
@@ -167,19 +173,25 @@ namespace WarzoneHelper.Game
         private void EvaluateMatchResult(ScreenState s, bool inMatch)
         {
             var now = DateTime.UtcNow;
+            if (s.EndBanner == null) _bannerClearFrames++; else _bannerClearFrames = 0;
             if (inMatch)
             {
-                if (!_wasInMatch) { _resultFiredThisMatch = false; _deployedThisMatch = false; } // a new match started: re-arm
+                if (!_wasInMatch)
+                {
+                    // A new match started: re-arm. Server switches at match end can flip the state
+                    // back to "in match" while the banner is still up, so only re-arm once the banner
+                    // has cleared and the last result is not just seconds old.
+                    if (_bannerClearFrames >= BannerClearFramesToRearm && now - _resultFiredUtc > ResultEdgeRearmMin)
+                        _resultFiredThisMatch = false;
+                    _deployedThisMatch = false;
+                }
                 _lastInMatchUtc = now;
             }
             // The network match state can stay "in match" across back-to-back matches (same server,
             // no lobby gap), so the re-arm above never happens. No match is shorter than this, and a
             // banner stays up for seconds, so re-arming after it can't report one banner twice.
-            if (_resultFiredThisMatch && now - _resultFiredUtc > ResultRearmAfter)
-            {
+            if (_resultFiredThisMatch && now - _resultFiredUtc > ResultRearmAfter && _bannerClearFrames >= BannerClearFramesToRearm)
                 _resultFiredThisMatch = false;
-                _deployedThisMatch = false;
-            }
             _wasInMatch = inMatch;
 
             // 3. consecutive-frame confirmation
@@ -390,7 +402,11 @@ namespace WarzoneHelper.Game
             _lastDead = dead;
 
             // Lobby labels come only from the full analysis; the fast banner re-checks reuse this.
-            _lobbyUiVisible = !string.IsNullOrEmpty(s.LobbyGameMode) || !string.IsNullOrEmpty(s.LobbyMapName);
+            // Single-frame OCR noise in those regions must not block a result: require the labels on
+            // several consecutive full analyses.
+            bool lobbyNow = !string.IsNullOrEmpty(s.LobbyGameMode) || !string.IsNullOrEmpty(s.LobbyMapName);
+            _lobbyUiStreak = lobbyNow ? _lobbyUiStreak + 1 : 0;
+            _lobbyUiVisible = _lobbyUiStreak >= LobbyUiConfirmFrames;
             EvaluateMatchResult(s, inMatch);
 
             // Deploy prompt

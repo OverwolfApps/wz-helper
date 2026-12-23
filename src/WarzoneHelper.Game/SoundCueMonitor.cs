@@ -58,6 +58,9 @@ namespace WarzoneHelper.Game
         {
             if (_started) return;
             _started = true;
+            _stopCue.Reset();
+            // A previous run that ended mid-cue (crash, hard kill) left its undo script behind.
+            ThreadPool.QueueUserWorkItem(_ => ReplayPendingRestore());
             _bus.OnEvent += OnEvent;
             // Polled rather than RegisterHotKey: needs no message loop and still sees the key while a
             // fullscreen game has focus, without swallowing it from the game. Always running (and a
@@ -97,7 +100,17 @@ namespace WarzoneHelper.Game
             if (_configWatcher != null) _configWatcher.Changed -= OnConfigChanged;
             _hotkeyTimer?.Dispose();
             _hotkeyTimer = null;
+            // Cut a playing cue short and let its own cleanup release the key and restore
+            // Voicemeeter over its still-open session (a second login would be refused).
+            _stopCue.Set();
+            for (int i = 0; i < 60 && Volatile.Read(ref _playing) != 0; i++) Thread.Sleep(50);
         }
+
+        /// <summary>Set by <see cref="Stop"/>; every wait inside a cue ends early on it.</summary>
+        private readonly ManualResetEvent _stopCue = new ManualResetEvent(false);
+
+        /// <summary>Clamped to 0..60 s, so a bad value in the settings can't hold the key forever.</summary>
+        private static int ClampMs(int ms) => Math.Max(0, Math.Min(ms, 60000));
 
         /// <summary>Whether the game's window has keyboard focus, so the hotkey is meant for us
         /// and not typed into another app.</summary>
@@ -187,8 +200,13 @@ namespace WarzoneHelper.Game
             var param = $"{_cfg.SoundMuteBus}.{(string.IsNullOrWhiteSpace(_cfg.SoundMuteParam) ? "Mute" : _cfg.SoundMuteParam.Trim())}";
             bool isMute = param.EndsWith(".Mute", StringComparison.OrdinalIgnoreCase);
             int cut = isMute ? 1 : 0, restore = 1 - cut;
-            using (var vm = Voicemeeter.Connect(_cfg.VoicemeeterRemoteDll))
+            int lead = ClampMs(_cfg.SoundKeyLeadMs), hold = ClampMs(_cfg.SoundKeyHoldMs);
+            int fallback = ClampMs(_cfg.SoundFallbackDurationMs);
+            using (var vm = Voicemeeter.Connect(_cfg.VoicemeeterRemoteDll, _bus.Log))
             {
+                // An earlier cue whose restore failed (Voicemeeter restarted mid-cue) goes first, so
+                // the state read below is the real one and that undo is not lost.
+                ReplayPendingRestore(vm);
                 // Remember the state first, so a mic you cut yourself stays cut afterwards.
                 var before = vm.Get(param);
                 bool alreadyCut = isMute ? before >= 0.5f : before < 0.5f;
@@ -206,28 +224,83 @@ namespace WarzoneHelper.Game
                         set.Append(FormattableString.Invariant($"{name}={kv.Value};"));
                         undo.Append(FormattableString.Invariant($"{name}={old};"));
                     }
-                if (set.Length > 0) { vm.Run(set.ToString()); Voicemeeter.PendingRestore = undo.ToString(); }
+                // The undo is saved to disk before anything changes, so even a crash or hard kill
+                // mid-cue gets it replayed on the next start.
+                if (undo.Length > 0) SavePendingRestore(undo.ToString());
                 try
                 {
+                    if (set.Length > 0) vm.Run(set.ToString());
                     // The key (push-to-talk) is pressed SoundKeyLeadMs before the sound starts and
-                    // released SoundKeyHoldMs after it ends.
+                    // released SoundKeyHoldMs after it ends. Only while the game has focus (so Y is
+                    // not typed into another app), and not if the user is already holding it.
                     var key = _cfg.SoundHoldKey;
-                    Keyboard.Down(key);
+                    bool press = Keyboard.IsValidKey(key) && GameIsForeground() && !Keyboard.IsDown(key);
+                    if (!Keyboard.IsValidKey(key)) _bus.Log($"[sound] SoundHoldKey '{key}' is not A-Z or 0-9; not pressed.");
+                    if (press) Keyboard.Down(key);
                     try
                     {
-                        Thread.Sleep(_cfg.SoundKeyLeadMs);
+                        if (_stopCue.WaitOne(lead)) return;
                         vm.Run($"Recorder.load=\"{sound}\";Recorder.play=1;");
                         var ms = SoundDuration.Milliseconds(sound);
                         _bus.Log($"[sound] {cue}: playing {Path.GetFileName(sound)} ({ms} ms).");
-                        Thread.Sleep((ms > 0 ? ms : _cfg.SoundFallbackDurationMs) + _cfg.SoundKeyHoldMs);
+                        _stopCue.WaitOne((ms > 0 ? ms : fallback) + hold);
                     }
-                    finally { Keyboard.Up(key); }
+                    finally { if (press) Keyboard.Up(key); }
                 }
                 finally
                 {
-                    if (undo.Length > 0) { vm.Run(undo.ToString()); Voicemeeter.PendingRestore = null; }
+                    if (undo.Length > 0)
+                    {
+                        try { vm.Run(undo.ToString()); ClearPendingRestore(); }
+                        catch (Exception ex) { _bus.Log($"[sound] restore failed, retried on the next cue or start: {ex.Message}"); }
+                    }
                 }
             }
+        }
+
+        private static readonly string PendingRestorePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GameHelper", "voicemeeter-restore.txt");
+
+        private void SavePendingRestore(string script)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(PendingRestorePath));
+                File.WriteAllText(PendingRestorePath, script);
+            }
+            catch (Exception ex) { _bus.Log($"[sound] could not save the undo script: {ex.Message}"); }
+        }
+
+        private static void ClearPendingRestore()
+        {
+            try { File.Delete(PendingRestorePath); } catch { }
+        }
+
+        private static string ReadPendingRestore()
+        {
+            try { return File.Exists(PendingRestorePath) ? File.ReadAllText(PendingRestorePath).Trim() : null; }
+            catch { return null; }
+        }
+
+        /// <summary>Replays a leftover undo script over an open session.</summary>
+        private void ReplayPendingRestore(Voicemeeter vm)
+        {
+            var script = ReadPendingRestore();
+            if (string.IsNullOrEmpty(script)) return;
+            vm.Run(script);
+            ClearPendingRestore();
+            _bus.Log($"[sound] restored Voicemeeter routing left over from an interrupted cue: {script}");
+        }
+
+        /// <summary>Replays a leftover undo script at start (opens its own session).</summary>
+        private void ReplayPendingRestore()
+        {
+            if (string.IsNullOrEmpty(ReadPendingRestore())) return;
+            if (Interlocked.CompareExchange(ref _playing, 1, 0) != 0) return; // the cue will do it
+            try { using (var vm = Voicemeeter.Connect(_cfg.VoicemeeterRemoteDll, _bus.Log)) ReplayPendingRestore(vm); }
+            catch (Exception ex) { _bus.Log($"[sound] leftover restore not applied yet: {ex.Message}"); }
+            finally { Interlocked.Exchange(ref _playing, 0); }
         }
 
         /// <summary>Minimal Voicemeeter Remote API wrapper (VoicemeeterRemote64.dll).</summary>
@@ -252,10 +325,7 @@ namespace WarzoneHelper.Game
             private static extern int GetParameterFloat(string name, out float value);
 
             private static bool _loaded;
-
-            /// <summary>Script that undoes the mic cut of a cue still playing; run on exit if the
-            /// helper closes mid-cue.</summary>
-            public static volatile string PendingRestore;
+            private static readonly object LoadLock = new object();
 
             public float Get(string name)
             {
@@ -265,26 +335,82 @@ namespace WarzoneHelper.Game
                 return v;
             }
 
-            public static Voicemeeter Connect(string dllPath)
+            public static Voicemeeter Connect(string dllPath, Action<string> log)
             {
-                if (!_loaded)
+                lock (LoadLock)
                 {
-                    AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+                    if (!_loaded)
                     {
-                        var script = PendingRestore;
-                        if (script == null) return;
-                        try { using (var vm = Connect(dllPath)) vm.Run(script); } catch { }
-                    };
-                    // Load from the install folder first so the DllImports above bind to it.
-                    if (LoadLibrary(Environment.ExpandEnvironmentVariables(dllPath)) == IntPtr.Zero)
-                        throw new InvalidOperationException($"Cannot load {dllPath} (error {Marshal.GetLastWin32Error()}).");
-                    _loaded = true;
+                        // Load from the install folder first so the DllImports above bind to it. The
+                        // helper runs elevated and the path comes from a user-writable settings file,
+                        // so only Voicemeeter's own admin-protected install folder is accepted.
+                        var path = TrustedDllPath(dllPath, log);
+                        if (LoadLibrary(path) == IntPtr.Zero)
+                            throw new InvalidOperationException($"Cannot load {path} (error {Marshal.GetLastWin32Error()}).");
+                        _loaded = true;
+                    }
                 }
                 var rc = Login();
                 if (rc < 0) throw new InvalidOperationException($"Voicemeeter login failed ({rc}).");
                 if (rc == 1) { Logout(); throw new InvalidOperationException("Voicemeeter is not running."); }
-                IsParametersDirty(); // first call syncs the parameter cache
+                // The parameter cache fills asynchronously after login; wait until it reports in sync
+                // so the first Get reads real values (the undo is built from them).
+                for (int i = 0; i < 20 && IsParametersDirty() != 0; i++) Thread.Sleep(10);
+                Thread.Sleep(20);
+                IsParametersDirty();
                 return new Voicemeeter();
+            }
+
+            private const string DllName = "VoicemeeterRemote64.dll";
+
+            /// <summary>The configured DLL if it is VoicemeeterRemote64.dll inside Voicemeeter's install
+            /// folder (from its HKLM uninstall entry) or under Program Files\VB; otherwise the copy in
+            /// that install folder.</summary>
+            private static string TrustedDllPath(string configured, Action<string> log)
+            {
+                var roots = new List<string>();
+                var installDir = InstallDirFromRegistry();
+                if (installDir != null) roots.Add(installDir);
+                foreach (var pf in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles })
+                {
+                    var p = Environment.GetFolderPath(pf);
+                    if (!string.IsNullOrEmpty(p)) roots.Add(Path.Combine(p, "VB"));
+                }
+                if (!string.IsNullOrWhiteSpace(configured))
+                {
+                    try
+                    {
+                        var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(configured.Trim().Trim('"')));
+                        if (string.Equals(Path.GetFileName(full), DllName, StringComparison.OrdinalIgnoreCase) &&
+                            roots.Exists(r => full.StartsWith(Path.GetFullPath(r).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) &&
+                            File.Exists(full))
+                            return full;
+                    }
+                    catch (Exception) { /* falls through to the install folder */ }
+                    log?.Invoke($"[sound] VoicemeeterRemoteDll '{configured}' is outside Voicemeeter's install folder; using the installed copy instead.");
+                }
+                foreach (var r in roots)
+                {
+                    var candidate = Path.Combine(r, DllName);
+                    if (File.Exists(candidate)) return candidate;
+                    var nested = Path.Combine(r, "Voicemeeter", DllName);
+                    if (File.Exists(nested)) return nested;
+                }
+                throw new InvalidOperationException($"{DllName} not found in Voicemeeter's install folder.");
+            }
+
+            private static string InstallDirFromRegistry()
+            {
+                const string key = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\VB:Voicemeeter {17359A74-1236-5467}";
+                try
+                {
+                    using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(key))
+                    {
+                        var exe = (k?.GetValue("UninstallString") as string)?.Trim('"');
+                        return string.IsNullOrEmpty(exe) ? null : Path.GetDirectoryName(exe);
+                    }
+                }
+                catch { return null; }
             }
 
             /// <summary>Runs a Voicemeeter script. The wide-char variant keeps non-ASCII file names (emoji) intact.</summary>
@@ -317,6 +443,16 @@ namespace WarzoneHelper.Game
             }
 
             public static void Down(char key) { _held = key; Send(key, 0); }
+
+            /// <summary>A-Z and 0-9 are the keys whose character equals their virtual-key code.</summary>
+            public static bool IsValidKey(char key)
+            {
+                var c = char.ToUpperInvariant(key);
+                return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+            }
+
+            public static bool IsDown(char key) =>
+                (NativeMethods.GetAsyncKeyState(char.ToUpperInvariant(key)) & 0x8000) != 0;
 
             /// <summary>Sends key-up, then repeats it until Windows reports the key as released
             /// (up to ~1 s). A second key-up is always sent, because a game can miss a single one.</summary>

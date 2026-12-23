@@ -35,6 +35,7 @@ namespace GameHelper.Core
             bool quietLog = false;
             string logFileOverride = null;
             bool disableLogFile = false;
+            bool waitInstance = false;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
@@ -42,6 +43,7 @@ namespace GameHelper.Core
                     case "--config": if (i + 1 < args.Length) configPath = args[++i]; break;
                     case "--quiet": quietLog = true; break;
                     case "--no-tray": attachUi = null; break;
+                    case WaitInstanceArg: waitInstance = true; break;
                     case "--logfile": if (i + 1 < args.Length) logFileOverride = args[++i]; break;
                     case "--no-logfile": disableLogFile = true; break;
                     case "--write-default-config":
@@ -65,6 +67,29 @@ namespace GameHelper.Core
 
             // Default to %APPDATA%\GameHelper\settings.jsonc, auto-creating it with commented
             // defaults so all tunables (regions, thresholds, ...) are editable without recompiling.
+            // One running helper per profile: two would fight over the ETW session, Voicemeeter and
+            // the push-to-talk key. A tray Restart passes --wait-instance to wait for the old one.
+            using (var instance = new Mutex(false, @"Local\GameHelper-" + profile.Name))
+            {
+                bool owned;
+                try { owned = instance.WaitOne(waitInstance ? TimeSpan.FromSeconds(60) : TimeSpan.Zero); }
+                catch (AbandonedMutexException) { owned = true; } // previous instance crashed
+                if (!owned)
+                {
+                    Console.Error.WriteLine($"Game Helper ({profile.Name}) is already running; exiting.");
+                    return 2;
+                }
+                try { return RunOwned(profile, configPath, quietLog, logFileOverride, disableLogFile, attachUi); }
+                finally { instance.ReleaseMutex(); }
+            }
+        }
+
+        /// <summary>Passed by the tray's Restart: wait for the previous instance to exit first.</summary>
+        public const string WaitInstanceArg = "--wait-instance";
+
+        private static int RunOwned(IGameProfile profile, string configPath, bool quietLog,
+            string logFileOverride, bool disableLogFile, Func<RunnerHost, IDisposable> attachUi)
+        {
             if (string.IsNullOrEmpty(configPath)) configPath = HelperConfig.DefaultConfigPath(profile.Name);
             var cfg = HelperConfig.LoadOrCreate(HelperConfig.Expand(configPath), profile.CreateDefaultConfig, Console.Error.WriteLine);
             var core = new HelperCore(cfg, profile);

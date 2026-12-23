@@ -31,8 +31,19 @@ namespace GameHelper.ConsoleHost
                 MaxLength = 0,
             };
             Controls.Add(_text);
-            _text.Text = string.Join(Environment.NewLine, _buffer.Snapshot()) + Environment.NewLine;
+            // Subscribe before taking the snapshot, so no line falls between the two; lines that
+            // arrive before the window has a handle are queued and appended once it exists.
             _buffer.LineAdded += OnLine;
+            _text.Text = string.Join(Environment.NewLine, _buffer.Snapshot()) + Environment.NewLine;
+        }
+
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pending =
+            new System.Collections.Concurrent.ConcurrentQueue<string>();
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            BeginInvoke((Action)DrainPending);
         }
 
         protected override void OnShown(EventArgs e)
@@ -43,8 +54,15 @@ namespace GameHelper.ConsoleHost
 
         private void OnLine(string line)
         {
-            if (!IsHandleCreated || IsDisposed) return;
-            try { BeginInvoke((Action)(() => Append(line))); } catch (InvalidOperationException) { }
+            if (IsDisposed) return;
+            _pending.Enqueue(line);
+            if (!IsHandleCreated) return;
+            try { BeginInvoke((Action)DrainPending); } catch (InvalidOperationException) { }
+        }
+
+        private void DrainPending()
+        {
+            while (_pending.TryDequeue(out var line)) Append(line);
         }
 
         private void Append(string line)

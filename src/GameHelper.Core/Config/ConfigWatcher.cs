@@ -56,7 +56,12 @@ namespace GameHelper.Core.Config
             _watcher.EnableRaisingEvents = true;
         }
 
-        private void Touch() => _debounce?.Change(QuietMs, Timeout.Infinite);
+        private void Touch()
+        {
+            // A late watcher event can arrive after Stop() disposed the timer.
+            try { _debounce?.Change(QuietMs, Timeout.Infinite); }
+            catch (ObjectDisposedException) { }
+        }
 
         /// <summary>Reads and parses the file and raises <see cref="Changed"/>. Exposed for tests.</summary>
         internal void Reload()

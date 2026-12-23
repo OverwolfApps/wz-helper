@@ -157,14 +157,21 @@ function sendGep(name, data) {
   if (state.connected && state.ws && state.ws.readyState === WebSocket.OPEN) {
     try { state.ws.send(frame); return; } catch (e) { /* fall through to queue */ }
   }
-  state.gepQueue.push(frame);
+  state.gepQueue.push({ frame, at: Date.now() });
   if (state.gepQueue.length > GEP_QUEUE_MAX) state.gepQueue.shift();
 }
 
+// Hints older than this are dropped on reconnect: a stale "kill" would otherwise trigger a sound
+// cue long after the fact (e.g. after the agent restarted).
+const GEP_QUEUE_MAX_AGE_MS = 10000;
+
 function flushGepQueue() {
+  const cutoff = Date.now() - GEP_QUEUE_MAX_AGE_MS;
   while (state.gepQueue.length && state.ws && state.ws.readyState === WebSocket.OPEN) {
-    try { state.ws.send(state.gepQueue.shift()); }
-    catch (e) { break; }
+    const item = state.gepQueue.shift();
+    if (item.at < cutoff) continue;
+    try { state.ws.send(item.frame); }
+    catch (e) { state.gepQueue.unshift(item); break; }
   }
 }
 

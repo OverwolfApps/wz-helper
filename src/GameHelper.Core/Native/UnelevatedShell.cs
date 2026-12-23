@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace GameHelper.ConsoleHost
+namespace GameHelper.Core.Native
 {
     /// <summary>
     /// Opens a file through the desktop's own Explorer process, so it starts with the user's normal
@@ -10,8 +10,29 @@ namespace GameHelper.ConsoleHost
     /// for its IShellDispatch2 and calls ShellExecute on it, which runs inside explorer.exe.
     /// Starting "explorer.exe file" from an elevated process does not do this reliably.
     /// </summary>
-    internal static class UnelevatedShell
+    [ComVisible(false)]
+    public static class UnelevatedShell
     {
+        /// <summary>Opens a file or URL (e.g. battlenet://...) unelevated. The shell COM objects need
+        /// an STA thread, so callers on pool threads are moved onto a short-lived one.</summary>
+        public static void Open(string file)
+        {
+            if (System.Threading.Thread.CurrentThread.GetApartmentState() == System.Threading.ApartmentState.STA)
+            {
+                OpenSta(file);
+                return;
+            }
+            Exception error = null;
+            var t = new System.Threading.Thread(() =>
+            {
+                try { OpenSta(file); } catch (Exception ex) { error = ex; }
+            }) { IsBackground = true, Name = "unelevated-shell" };
+            t.SetApartmentState(System.Threading.ApartmentState.STA);
+            t.Start();
+            if (!t.Join(10000)) throw new TimeoutException("The desktop shell did not respond.");
+            if (error != null) throw error;
+        }
+
         private const int SWC_DESKTOP = 8;
         private const int SWFO_NEEDDISPATCH = 1;
         private const int SVGIO_BACKGROUND = 0;
@@ -19,7 +40,7 @@ namespace GameHelper.ConsoleHost
         private static readonly Guid IID_IShellBrowser = new Guid("000214E2-0000-0000-C000-000000000046");
         private static readonly Guid IID_IDispatch = new Guid("00020400-0000-0000-C000-000000000046");
 
-        public static void Open(string file)
+        private static void OpenSta(string file)
         {
             var windows = (IShellWindows)Activator.CreateInstance(
                 Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39")));
@@ -35,7 +56,7 @@ namespace GameHelper.ConsoleHost
             var folderView = view.GetItemObject(SVGIO_BACKGROUND, ref idisp);
 
             var app = folderView.GetType().InvokeMember("Application", BindingFlags.GetProperty, null, folderView, null);
-            var dir = System.IO.Path.GetDirectoryName(file) ?? "";
+            var dir = System.IO.File.Exists(file) ? System.IO.Path.GetDirectoryName(file) ?? "" : "";
             app.GetType().InvokeMember("ShellExecute", BindingFlags.InvokeMethod, null, app,
                 new object[] { file, "", dir, "open", 1 });
         }

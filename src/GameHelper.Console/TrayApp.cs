@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using GameHelper.Core;
+using GameHelper.Core.Native;
 using WarzoneHelper.Game;
 
 namespace GameHelper.ConsoleHost
@@ -42,7 +43,18 @@ namespace GameHelper.ConsoleHost
 
         private void RunUi()
         {
+            // A tray failure must never take the helper down with it.
+            try { RunUiCore(); }
+            catch (Exception ex) { _host.Core.Bus.Log($"[tray] UI thread failed: {ex.Message}"); }
+            finally { _ready.Set(); }
+        }
+
+        private void RunUiCore()
+        {
             Application.EnableVisualStyles();
+            // Logoff/shutdown: the helper has no console, so the console control handler never fires.
+            // Stop gracefully here (sound cues restore Voicemeeter in their own cleanup).
+            Microsoft.Win32.SystemEvents.SessionEnding += (s, e) => _host.RequestStop();
             _context = new ApplicationContext();
 
             _consoleItem = new ToolStripMenuItem("Toggle Console") { CheckOnClick = true };
@@ -104,7 +116,8 @@ namespace GameHelper.ConsoleHost
                 }
                 catch (Exception ex) { _host.Core.Bus.Log($"[tray] TrayIcon unusable ({path}): {ex.Message}"); }
             }
-            return Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+            try { return Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application; }
+            catch (Exception ex) { _host.Core.Bus.Log($"[tray] own icon unusable: {ex.Message}"); return SystemIcons.Application; }
         }
 
         private void ShowConsole(bool show)
@@ -125,17 +138,31 @@ namespace GameHelper.ConsoleHost
 
         private void Restart()
         {
-            // A new instance starts after this one has stopped and released its ports.
-            var exe = Application.ExecutablePath;
-            var argList = string.Join(" ", _args.Select(a => "'" + a.Replace("'", "''") + "'"));
-            var cmd = $"Start-Sleep -Seconds 3; Start-Process -FilePath '{exe.Replace("'", "''")}'" +
-                      (argList.Length > 0 ? $" -ArgumentList {argList}" : "");
-            Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -WindowStyle Hidden -Command \"{cmd}\"")
+            // The new instance waits (--wait-instance) until this one has fully stopped and released
+            // the single-instance lock, so it can't race the shutdown for ports or the ETW session.
+            var args = _args.Where(a => a != ConsoleRunner.WaitInstanceArg).Concat(new[] { ConsoleRunner.WaitInstanceArg });
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath, string.Join(" ", args.Select(QuoteArg)))
             {
                 UseShellExecute = false,
-                CreateNoWindow = true,
+                WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
             });
             _host.RequestStop();
+        }
+
+        /// <summary>Quotes one argument for CommandLineToArgvW / the CLR's argument parser.</summary>
+        internal static string QuoteArg(string a)
+        {
+            if (a.Length > 0 && a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return a;
+            var sb = new System.Text.StringBuilder("\"");
+            int slashes = 0;
+            foreach (var c in a)
+            {
+                if (c == '\\') { slashes++; continue; }
+                if (c == '"') sb.Append('\\', slashes * 2 + 1).Append('"');
+                else sb.Append('\\', slashes).Append(c);
+                slashes = 0;
+            }
+            return sb.Append('\\', slashes * 2).Append('"').ToString();
         }
 
         private void Open(string path)
